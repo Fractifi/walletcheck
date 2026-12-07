@@ -1,5 +1,40 @@
 # Wallet check
 
-`walletcheck.greywick.digital`: paste a public crypto address and see whether the public key behind it is already on-chain, and what to do about it. Built by Greywick Digital after Justin Drake's posts of 3 and 6 December 2026.
+[pubkeycheck.greywick.digital](https://pubkeycheck.greywick.digital): paste a public crypto address and see whether the public key behind it is already on-chain, and what to do about it. Built by Greywick Digital after Justin Drake's posts of 3 and 6 December 2026 on an improved classical attack on elliptic curve discrete log.
 
-The check runs in the visitor's browser. It asks one public block explorer directly and stores nothing: there is no server code, no analytics and no cookies.
+## How it keeps its promise
+
+The page says it never sees your address and stores nothing. That holds because:
+
+- **There is no server code.** The site is static files. The visitor's browser asks public block explorers directly, one or two per check (`src/scripts/checks.ts`, every host listed there), and the page names them before the visitor presses Check.
+- **The browser enforces it.** `vercel.json` sends a Content-Security-Policy that allows connections only to those explorers and scripts only from this site. `src/scripts/csp.test.ts` fails if `checks.ts` and the CSP drift apart.
+- **No trackers, no inline scripts.** `scripts/check.mjs` fails the build on any tracker string, third-party script or inline script.
+- **The address never becomes part of a URL.** The form has no action; requests go out with no cookies and no referrer.
+- **Secrets are refused.** Recovery phrases, private keys and extended keys are recognized and never sent anywhere (`src/scripts/detect.ts`).
+
+## Layout
+
+| Path | Is |
+|---|---|
+| `src/pages/index.astro` | The page and its copy. Quotes and figures carry their source links |
+| `src/scripts/detect.ts` | What a pasted string is, with checksums: base58check, bech32/bech32m, CashAddr, EIP-55, StrKey, TON |
+| `src/scripts/checks.ts` | Which explorer each chain asks, and how each answer is read |
+| `src/scripts/verdict.ts` | The words the visitor reads for each outcome |
+| `src/scripts/main.ts` | DOM wiring. Everything goes in through `textContent` |
+| `src/lib/coins.ts` | The 50-coin coverage table (CoinMarketCap, read on the date in `RANKED_ON`) |
+| `public/assets/greywick.css`, `greywick.js`, `fonts/` | The Greywick Digital design kit, copied from `Fractifi/greywick-site` |
+| `scripts/og.html` | Source of the share card `public/assets/og.png` |
+
+## Working on it
+
+```bash
+npm ci
+npm run dev        # http://localhost:4321
+npm run check      # build, post-build checks, unit tests
+```
+
+Every push to `main` deploys to production on Vercel (team `fractifi`, project `walletcheck`); every pull request gets a preview.
+
+## License
+
+The code is public so that anyone can check what the page does with an address. Copyright 2026 Greywick Digital, all rights reserved. The Host Grotesk font in `public/assets/fonts/` is under the SIL Open Font License 1.1 (`public/assets/fonts/OFL.txt`).

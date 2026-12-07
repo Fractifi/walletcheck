@@ -1,0 +1,104 @@
+// node --test src/scripts/*.test.ts
+// The words a visitor reads for the cases where a wrong tone or a missing caveat misleads.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { verdictFor } from "./verdict.ts";
+import type { Detected } from "./detect.ts";
+import type { Observation } from "./checks.ts";
+
+const obs = (o: Partial<Observation>): Observation => ({ sent: null, notes: [], source: "test", ...o });
+const btc: Detected = { chain: "btc", kind: "p2pkh", label: "BTC", address: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa" };
+
+test("an early Bitcoin key with no address history keeps the pay-to-public-key caveat", () => {
+  const v = verdictFor(btc, obs({ sent: false, unused: true }));
+  assert.match(v.body.join(" "), /pay-to-public-key/);
+  assert.match(v.body.join(" "), /2009 and 2010/);
+  assert.doesNotMatch(v.title, /not on-chain/);
+});
+
+test("Litecoin's caveat does not claim 2009", () => {
+  const v = verdictFor({ ...btc, chain: "ltc" }, obs({ sent: false }));
+  assert.doesNotMatch(v.body.join(" "), /2009/);
+});
+
+test("an exposed key on a curve Drake did not name is information, without the 8-to-12-week advice", () => {
+  const ton: Detected = { chain: "ton", kind: "user-friendly", label: "TON", address: "EQCD39VS5jcptHL8vMjEXrzGaRcCVYto7HUn4bpAOg8xqB2N" };
+  const v = verdictFor(ton, obs({ sent: true }));
+  assert.equal(v.tone, "info");
+  assert.doesNotMatch(v.actions.join(" "), /8 to 12/);
+  const x = verdictFor(btc, obs({ sent: true }));
+  assert.equal(x.tone, "bad");
+});
+
+test("a keyless account gets its own card", () => {
+  const v = verdictFor({ chain: "evm", kind: "account", label: "EVM", address: "0x000000000000000000000000000000000000dEaD" }, obs({ sent: false, keyless: true }));
+  assert.equal(v.flag, "No key");
+});
+
+test("'try again' only when a retry can change the answer", () => {
+  assert.match(verdictFor(btc, obs({ sent: null, retry: true })).body.join(" "), /Try again/);
+  assert.doesNotMatch(verdictFor(btc, obs({ sent: null })).body.join(" "), /Try again/);
+});
+
+test("a Cardano stake answer talks about the stake key, not payments", () => {
+  const stake: Detected = { chain: "ada", kind: "stake", label: "ADA", address: "stake1u9..." };
+  const v = verdictFor(stake, undefined, "yes");
+  assert.match(v.body.join(" "), /stake key/);
+  assert.doesNotMatch(v.actions.join(" "), /8 to 12/);
+});
+
+// ---------------------------------------------------------------- third review
+
+const evmAddr: Detected = { chain: "evm", kind: "account", label: "EVM", address: "0x1111111111111111111111111111111111111111" };
+const MASTER = "0x2222222222222222222222222222222222222222";
+
+test("an answered card says it comes from the answer", () => {
+  const bc1q: Detected = { chain: "btc", kind: "p2wpkh", label: "BTC", address: "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4" };
+  assert.equal(verdictFor(bc1q, undefined, "yes").title, "From your answer: this address has revealed its public key.");
+  assert.equal(verdictFor(bc1q, undefined, "no").title, "From your answer: no transaction has revealed its key.");
+});
+
+test("an account run by another account says so, with or without that account's address", () => {
+  const run = verdictFor(evmAddr, obs({ sent: false, keyless: true, controlled: true, next: [MASTER] }));
+  assert.equal(run.title, "Another account's key controls this one.");
+  assert.deepEqual(run.next, [MASTER]);
+  const vault = verdictFor(evmAddr, obs({ sent: false, keyless: true, controlled: true }));
+  assert.equal(vault.title, "Another account's key controls this one.");
+  assert.match(vault.actions.join(" "), /vault's page/);
+  assert.equal(verdictFor(evmAddr, obs({ sent: false, keyless: true })).title, "Nobody holds a key for this address.");
+});
+
+test("the fork-coin caveat names each chain's own forks", () => {
+  const line = (d: Detected) => verdictFor(d, obs({ sent: false })).body.join(" ");
+  assert.match(line(btc), /November 2018/);
+  assert.match(line({ ...btc, chain: "bch" }), /November 2020/);
+  assert.match(line({ chain: "ltc", kind: "p2wpkh", label: "LTC", address: "ltc1q..." }), /Litecoin Cash/);
+  assert.match(line({ chain: "btc", kind: "p2wsh", label: "BTC", address: "bc1q..." }), /November 2018/);
+  assert.doesNotMatch(line({ chain: "doge", kind: "p2pkh", label: "DOGE", address: "D..." }), /fork coin|Litecoin Cash/);
+});
+
+test("a Hedera account is public by design whatever the answer", () => {
+  const hbar: Detected = { chain: "hbar", kind: "account", label: "HBAR", address: "0.0.1234567" };
+  for (const a of ["yes", "no", "unsure"] as const) {
+    const v = verdictFor(hbar, undefined, a);
+    assert.equal(v.flag, "Public by design", a);
+    assert.notEqual(v.tone, "ok", a);
+  }
+});
+
+test("an answer about a Hyperliquid API wallet keeps its main account and fits what it is", () => {
+  const asked = obs({ apiWallet: true, next: [MASTER], question: "Has this API wallet ever placed an order?" });
+  const yes = verdictFor(evmAddr, undefined, "yes", asked);
+  assert.equal(yes.title, "From your answer: this API wallet's key is public.");
+  assert.deepEqual(yes.next, [MASTER]);
+  assert.match(yes.actions.join(" "), /revoke it/);
+  assert.doesNotMatch(yes.actions.join(" "), /move to a new account|fresh addresses/);
+  const no = verdictFor(evmAddr, undefined, "no", asked);
+  assert.equal(no.tone, "ok");
+  assert.deepEqual(no.next, [MASTER]);
+  const unsure = verdictFor(evmAddr, undefined, "unsure", asked);
+  assert.equal(unsure.ask, true);
+  assert.equal(unsure.question, asked.question);
+  assert.match(unsure.body.join(" "), /trade history/);
+  assert.doesNotMatch(unsure.body.join(" "), /block explorer/);
+});

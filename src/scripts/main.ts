@@ -1,0 +1,294 @@
+// DOM wiring for the wallet check. Everything written into the page goes through textContent:
+// explorer answers are data, never markup.
+import { detect, type Detected, type ChainId } from "./detect.ts";
+import { lookup, providersFor, modeFor, CHAIN_NAMES, type Observation } from "./checks.ts";
+import { verdictFor, secretVerdict, SHARE_TEXT, STAKE_QUESTION, type Verdict, type Answer } from "./verdict.ts";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
+
+const CHECKSUM = "This looks like an address with a typo: its checksum does not match. Copy it again from your wallet.";
+const NAME = "Names like this are not looked up, because that would send the name to another service. Paste the address your wallet shows for it.";
+const UNKNOWN = "We do not recognize this format. The table below lists every coin the check covers.";
+const SAFE_OWNER =
+  "As an owner of a smart contract wallet, it signs that wallet's transactions off-chain, and the signatures are published inside the wallet's own transactions. If it has signed one, its key is public even though it never sent a transaction itself.";
+
+function init() {
+  const form = $<HTMLFormElement>("kc-form");
+  if (!form) return;
+  const input = $<HTMLInputElement>("kc-input")!;
+  const field = $("kc-field")!;
+  const err = $("kc-err")!;
+  const box = $("kc-detect")!;
+  const label = $("kc-label")!;
+  const note = $("kc-note")!;
+  const alt = $("kc-alt")!;
+  const who = $("kc-who")!;
+  const go = $<HTMLButtonElement>("kc-go")!;
+  const manual = $<HTMLFieldSetElement>("kc-manual")!;
+  const legend = manual.querySelector("legend")!;
+  const defaultQuestion = legend.textContent ?? "";
+  const manualOpen = $<HTMLButtonElement>("kc-manual-open")!;
+  const result = $("kc-result")!;
+  const copy = $<HTMLButtonElement>("kc-copy");
+  const status = $("kc-status");
+
+  let current: Detected | null = null;
+  let chosen: ChainId | null = null;
+  // A smart wallet's owners stay on the card while the visitor checks them one by one.
+  let owners: string[] = [];
+  // Where the buttons' addresses came from: a smart wallet's owners, a main account, or the account that runs this one.
+  let ownersFrom: "safe" | "main" | "runner" = "main";
+  let ownerCheck = false;
+  // The lookup that raised the open question; an answer keeps what it learned.
+  let asked: Observation | null = null;
+  // The visitor opened the question themselves: typing must not close it.
+  let manualByHand = false;
+  // Every input, switch and run takes a number; an answer that comes back after a newer one started is dropped.
+  let seq = 0;
+  // The run that set the button to "Checking"; only it, or nothing newer, gives the button back.
+
+  const showError = (msg: string) => {
+    err.textContent = msg;
+    field.classList.toggle("is-error", !!msg);
+    input.setAttribute("aria-invalid", String(!!msg));
+  };
+
+  const resetQuestion = (keepOpen = false) => {
+    manual.hidden = !keepOpen;
+    if (!keepOpen) manualByHand = false;
+    legend.textContent = defaultQuestion;
+    manual.querySelectorAll("input").forEach((r) => ((r as HTMLInputElement).checked = false));
+    manualOpen.setAttribute("aria-expanded", String(keepOpen));
+  };
+
+  const idle = () => {
+    go.disabled = false;
+    go.textContent = "Check address";
+  };
+
+  const disclose = (d: Detected) => {
+    const chain = chosen ?? d.chain;
+    const hosts = providersFor({ ...d, chain });
+    const twin = (chain === "btc" || chain === "ltc") && (d.kind === "p2pkh" || d.kind === "p2wpkh");
+    label.textContent = chain === d.chain ? d.label : `${CHAIN_NAMES[chain]} (same address format)`;
+    who.textContent = hosts.length
+      ? `Pressing Check asks ${list(hosts)} about this address${twin ? " and its other form (legacy or SegWit), which belongs to the same key" : ""}, straight from your browser. ${hosts.length > 1 ? "They see" : "It sees"} your IP address and the address. We never see the address.`
+      : "This check needs no lookup. Nothing leaves this page.";
+  };
+
+  const describe = (d: Detected) => {
+    disclose(d);
+    // The question a visitor may open by hand must fit the address.
+    if (d.kind === "stake") legend.textContent = STAKE_QUESTION;
+    note.hidden = !d.note;
+    note.textContent = d.note ?? "";
+    alt.replaceChildren();
+    alt.hidden = !d.alsoValidOn?.length;
+    if (d.alsoValidOn?.length) {
+      alt.append("Also valid on: ");
+      for (const c of [d.chain, ...d.alsoValidOn]) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.dataset.chain = c;
+        b.textContent = CHAIN_NAMES[c];
+        b.setAttribute("aria-pressed", String((chosen ?? d.chain) === c));
+        // Update in place, so keyboard focus stays on the button.
+        b.addEventListener("click", () => {
+          chosen = c;
+          ++seq;
+          idle();
+          asked = null;
+          if (status) status.textContent = "";
+          result.hidden = true;
+          resetQuestion();
+          alt.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String((x as HTMLElement).dataset.chain === c)));
+          disclose(d);
+        });
+        alt.append(b);
+      }
+    }
+    box.hidden = false;
+  };
+
+  const onInput = async (pasted: boolean) => {
+    const my = ++seq;
+    // Forget the old address at once, so a Check pressed now cannot look it up.
+    current = null;
+    chosen = null;
+    result.hidden = true;
+    resetQuestion(manualByHand);
+    owners = [];
+    ownerCheck = false;
+    asked = null;
+    idle();
+    if (status) status.textContent = "";
+    const d = await detect(input.value);
+    if (my !== seq) return;
+    showError("");
+    box.hidden = true;
+    who.textContent = "";
+    if (d.ok) {
+      current = d.found;
+      describe(d.found);
+    } else if ("secret" in d) {
+      input.value = "";
+      render(secretVerdict(d.secret), "", true);
+    } else if (pasted) {
+      // While someone types, an unfinished address is not a typo yet.
+      if (d.reason === "checksum") showError(CHECKSUM);
+      if (d.reason === "name") showError(NAME);
+    }
+  };
+
+  // One handler: a separate paste handler would run detection twice and hide a secret's warning.
+  input.addEventListener("input", (e) => void onInput(/^insertFrom(Paste|Drop)/.test((e as InputEvent).inputType ?? "")));
+
+  const run = async (answer?: Answer) => {
+    const my = ++seq;
+    if (!current) {
+      const d = await detect(input.value);
+      if (my !== seq) return;
+      if (!d.ok) {
+        if ("secret" in d) {
+          input.value = "";
+          render(secretVerdict(d.secret), "", true);
+        } else
+          showError(d.reason === "empty" ? "Paste an address first." : d.reason === "checksum" ? CHECKSUM : d.reason === "name" ? NAME : UNKNOWN);
+        return;
+      }
+      current = d.found;
+      describe(d.found);
+    }
+    const target: Detected = { ...current, chain: chosen ?? current.chain };
+    go.disabled = true;
+    go.textContent = answer ? "Working it out" : "Checking";
+    try {
+      let obs = answer || modeFor(target) !== "lookup" ? undefined : await lookup(target);
+      if (my !== seq) return;
+      // An owner that never sent a transaction may still have signed for the wallet: not a "no".
+      if (obs && ownerCheck && obs.sent === false) obs = { ...obs, sent: null, notes: [...obs.notes, SAFE_OWNER] };
+      const v = verdictFor(target, obs, answer, asked ?? undefined);
+      if (!answer) asked = v.ask && obs ? obs : null;
+      if (v.next?.length) {
+        owners = v.next;
+        ownersFrom = obs?.contract ? "safe" : obs?.keyless ? "runner" : "main";
+      }
+      const end = tail(target.address);
+      render(v, end ? `${CHAIN_NAMES[target.chain]}, address ending ${end}` : `${CHAIN_NAMES[target.chain]} account`, !answer);
+      if (v.ask && !answer) {
+        legend.textContent = v.question ?? defaultQuestion;
+        manual.hidden = false;
+        manualOpen.setAttribute("aria-expanded", "true");
+      }
+    } finally {
+      // A newer run owns the button now. An edit, a chain switch or Clear gave it back already.
+      if (my === seq) idle();
+    }
+  };
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    resetQuestion();
+    void run();
+  });
+  manualOpen.addEventListener("click", () => {
+    const open = manual.hidden;
+    manualByHand = open;
+    manual.hidden = !open;
+    manualOpen.setAttribute("aria-expanded", String(open));
+    if (open) (manual.querySelector("input") as HTMLInputElement | null)?.focus();
+  });
+  // click, not change: picking the same answer again for a new address must still run.
+  manual.addEventListener("click", (e) => {
+    const t = e.target;
+    if (t instanceof HTMLInputElement && t.type === "radio") void run(t.value as Answer);
+  });
+
+  $("kc-clear")?.addEventListener("click", () => {
+    ++seq;
+    idle();
+    input.value = "";
+    current = null;
+    chosen = null;
+    owners = [];
+    ownerCheck = false;
+    asked = null;
+    result.hidden = true;
+    box.hidden = true;
+    who.textContent = "";
+    if (status) status.textContent = "";
+    resetQuestion();
+    showError("");
+    if (copy) copy.textContent = "Copy link";
+    input.focus();
+  });
+
+  const shareUrl = form.dataset.shareUrl ?? location.origin + location.pathname;
+  copy?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      copy.textContent = "Link copied";
+    } catch {
+      copy.textContent = shareUrl;
+    }
+  });
+
+  function render(v: Verdict, address: string, focus: boolean) {
+    // A screenshot of the card must not identify the address: only the chain and the last 4 characters.
+    $("kc-res-addr")!.textContent = address || "Nothing was checked";
+    const flag = $("kc-flag")!;
+    flag.className = `flag ${v.tone}`;
+    flag.textContent = v.flag;
+    // Announced to screen readers on every result, including answers that keep focus on the radio.
+    if (status) status.textContent = `${v.flag}: ${v.title}`;
+    if (copy) copy.textContent = "Copy link";
+    $("kc-title")!.textContent = v.title;
+    $("kc-body")!.replaceChildren(...v.body.map((t) => Object.assign(document.createElement("p"), { textContent: t })));
+    $("kc-do")!.replaceChildren(...v.actions.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
+    $("kc-do-h")!.hidden = !v.actions.length;
+    $("kc-src")!.textContent = v.source ?? "";
+    // The offer sits under a real result: not under a refused secret, and not between a card and its question.
+    $("kc-cta")!.hidden = !address || !!v.ask;
+    const next = $("kc-next")!;
+    const toCheck = v.next ?? (ownerCheck ? owners : []);
+    next.replaceChildren(
+      ...toCheck.map((owner, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn btn-secondary kc-owner";
+        // No address characters on the card: a screenshot must not identify the wallet.
+        b.textContent =
+          ownersFrom === "safe"
+            ? toCheck.length > 1 ? `Check owner ${i + 1} of ${toCheck.length}` : "Check the owner"
+            : ownersFrom === "runner" ? "Check the account that runs it" : "Check the main account";
+        b.setAttribute("aria-label", `${b.textContent}, address ending ${owner.slice(-4)}`);
+        b.title = `Address ending ${owner.slice(-4)}`;
+        b.addEventListener("click", () => {
+          input.value = owner;
+          current = null;
+          chosen = null;
+          ownerCheck = ownersFrom === "safe";
+          asked = null;
+          resetQuestion();
+          showError("");
+          void run();
+        });
+        return b;
+      }),
+    );
+    next.hidden = !toCheck.length;
+    // One text for every outcome: a post says nothing about the poster's key or address.
+    $<HTMLAnchorElement>("kc-share-x")!.href = `https://x.com/intent/post?text=${encodeURIComponent(SHARE_TEXT)}&url=${encodeURIComponent(shareUrl)}`;
+    result.hidden = false;
+    if (focus) {
+      result.focus({ preventScroll: true });
+      result.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+}
+
+const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+/** The last 4 characters of a long address; nothing of a short name or account number. */
+const tail = (a: string) => (a.length > 12 && !a.includes(".") ? a.slice(-4) : "");
+
+init();

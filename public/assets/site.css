@@ -1,0 +1,94 @@
+/* Site layer on top of greywick.css (the Greywick Digital kit, copied from greywick-site). Only what the kit has no part for. */
+.nw { white-space: nowrap; }
+.as-main { overflow: clip; }
+.skip-link { position: absolute; left: 16px; top: -64px; z-index: 100; padding: 10px 16px; border-radius: var(--r-field);
+  background: var(--text); color: var(--bg); font: 500 var(--fs-small)/1.2 var(--font-ui); text-decoration: none; }
+.skip-link:focus { top: 16px; }
+
+.foot-notes { max-width: var(--page-max); margin: 48px auto 0; padding: 0 var(--foot-inset); display: flex; flex-direction: column; gap: 8px; }
+.foot-notes p { margin: 0; max-width: 760px; font-size: var(--fs-small); line-height: var(--lh-body); letter-spacing: var(--ls-body); color: var(--text-3); }
+/* ---- The wallet check. The form card is the kit's; these are the parts it has no piece for. */
+.kc { max-width: 760px; width: 100%; }
+.kc .input { font-size: 16px; }
+.kc-detect { display: flex; flex-direction: column; gap: 6px; }
+.kc-detect[hidden], .kc-result[hidden], .kc-manual[hidden], .kc-note[hidden], .kc-alt[hidden] { display: none; }
+.kc-line { margin: 0; font-size: var(--fs-small); line-height: var(--lh-body); color: var(--text-2); overflow-wrap: anywhere; }
+.kc-line .micro { margin-right: 6px; }
+.kc-note { color: var(--accent-gold); }
+.kc-who { color: var(--text-3); }
+.kc-alt { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: var(--fs-small); color: var(--text-3); }
+.kc-alt button { padding: 4px 10px; border: 0; border-radius: var(--r-btn); background: var(--surface-2); color: var(--text-2); font: inherit; cursor: pointer; }
+.kc-alt button[aria-pressed="true"] { background: var(--btn-primary); color: var(--text-on-light); }
+.kc-result { display: flex; flex-direction: column; gap: 14px; width: 100%; padding: 20px 20px 16px; border-radius: var(--r-mock); background: var(--mock); box-shadow: inset 0 0 0 1px var(--mock-line); }
+.kc-result:focus { outline: none; }
+.kc-res-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.kc-res-head .micro { overflow-wrap: anywhere; }
+.kc-result .flag { margin-left: 0; }
+.kc-body { display: flex; flex-direction: column; gap: 10px; }
+.kc-body p, .kc-prose p { margin: 0; font-size: var(--fs-small); line-height: var(--lh-body); color: var(--text-2); }
+.kc-do { display: flex; flex-direction: column; gap: 6px; color: var(--text-2); }
+.kc-src { color: var(--text-3); }
+.kc-why { font-size: clamp(1.0625rem, 0.95rem + 0.6vw, 1.25rem); line-height: 1.45; color: var(--text); max-width: 46rem; margin: 0; }
+.kc-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.kc-next { display: flex; flex-wrap: wrap; gap: 8px; }
+.kc-next[hidden] { display: none; }
+.kc-cta { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--mock-line); border-radius: 12px; }
+.kc-cta[hidden] { display: none; }
+.kc-cta p { margin: 0; font-size: var(--fs-small); color: var(--text-2); }
+.kc-cta h3 { margin: 0; }
+.kc-cta-btns .btn { white-space: normal; text-align: center; max-width: 100%; }
+.kc-cta-h { font-weight: 500; color: var(--text); }
+.kc-cta-btns { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 4px; }
+.kc-share { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding-top: 6px; border-top: 1px solid var(--mock-line); }
+.kc-share .btn-link { margin-left: auto; font-size: var(--fs-small); }
+.kc-prose { display: flex; flex-direction: column; gap: 14px; max-width: var(--article-col); }
+.kc-list { display: flex; flex-direction: column; gap: 10px; color: var(--text-2); }
+.kc-prose blockquote { margin: 0; padding-left: 16px; border-left: 2px solid var(--line); font-size: var(--fs-small); line-height: var(--lh-body); color: var(--text); }
+.kc-prose cite { font-style: normal; color: var(--text-3); }
+
+/* The bar: the brand on the left, one link back to greywick.digital on the right. */
+.wc-nav .nav-in { display: flex; align-items: center; justify-content: space-between; }
+.wc-foot { padding: 48px max(var(--gutter), env(safe-area-inset-left, 0px)) 56px; border-top: 1px solid var(--line-nav); }
+.wc-foot .foot-notes { margin-top: 0; padding: 0; }
+.wc-foot .brand { margin-bottom: 8px; }
+
+/* Phones: one level of padding around the result, not two. */
+@media (max-width: 480px) {
+  .form-card.kc { padding: 24px 16px 28px; }
+  .kc-result { padding: 16px 14px 12px; }
+  .kc-cta { padding: 14px; }
+}
+
+/* Keep the address box in the first screen: a short step from the header to the title,
+   and from the text to the box. */
+.page.kc-top { margin-top: calc(32px - var(--section-gap)); padding-top: 0; }
+.page.kc-top .page-col { gap: 28px; }
+.page.kc-top .page-head { gap: 12px; }
+@media (max-width: 809.98px) {
+  .page.kc-top { margin-top: calc(20px - var(--section-gap)); }
+  .page.kc-top .page-col { gap: 16px; }
+  .page.kc-top .page-head { gap: 10px; }
+  /* Phones: the Check button stays on the first screen. */
+  .page.kc-top .page-head .tag { display: none; }
+  .form-card.kc { padding-top: 16px; gap: 20px; }
+  .page.kc-top .h1 { font-size: clamp(2rem, 1.4rem + 3vw, 2.5rem); }
+  .kc-why, .page.kc-top .lede { font-size: 1rem; }
+  .page.kc-top .lede { max-width: none; }
+}
+@media (max-width: 380px) {
+  .page.kc-top .h1 { font-size: 1.875rem; }
+  .kc-why, .page.kc-top .lede { font-size: 0.9375rem; line-height: 1.4; }
+}
+
+/* Wide screens: each section's heading sits left of its text, so the text column no longer
+   leaves the right half of the page empty. The coverage table keeps the full width. */
+@media (min-width: 1200px) {
+  .sec > .wrap { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); column-gap: 80px; align-items: start; }
+  .sec > .wrap > .head { grid-column: 1; margin-bottom: 0; max-width: none; }
+  .sec > .wrap > :not(.head) { grid-column: 2; }
+  .sec > .wrap .h2 { font-size: var(--fs-h3); }
+  .sec#coverage > .wrap { display: block; }
+  .sec#coverage > .wrap > .head { margin-bottom: var(--block-gap); }
+  .sec .kc-prose { max-width: 680px; }
+  .sec { padding-top: 32px; padding-bottom: 32px; }
+}
