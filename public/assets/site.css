@@ -79,3 +79,16 @@
   .page.kc-top .h1 { font-size: 1.875rem; }
   .kc-why, .page.kc-top .lede { font-size: 0.9375rem; line-height: 1.4; }
 }
+
+/* Wide screens: each section's heading sits left of its text, so the text column no longer
+   leaves the right half of the page empty. The coverage table keeps the full width. */
+@media (min-width: 1200px) {
+  .sec > .wrap { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); column-gap: 80px; align-items: start; }
+  .sec > .wrap > .head { grid-column: 1; margin-bottom: 0; max-width: none; }
+  .sec > .wrap > :not(.head) { grid-column: 2; }
+  .sec > .wrap .h2 { font-size: var(--fs-h3); }
+  .sec#coverage > .wrap { display: block; }
+  .sec#coverage > .wrap > .head { margin-bottom: var(--block-gap); }
+  .sec .kc-prose { max-width: 680px; }
+  .sec { padding-top: 32px; padding-bottom: 32px; }
+}
