@@ -2,7 +2,7 @@ import { defineConfig } from "astro/config";
 import { stripHtmlComments } from "./src/integrations/strip-html-comments";
 
 export default defineConfig({
-  site: "https://walletcheck.greywick.digital",
+  site: "https://pubkeycheck.greywick.digital",
   trailingSlash: "never",
   build: { format: "file" },
   integrations: [stripHtmlComments()],

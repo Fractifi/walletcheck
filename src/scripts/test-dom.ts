@@ -33,9 +33,9 @@ export function setupDom(hash = "") {
   const legend = new El("legend");
   legend.textContent = "default question";
   byId["kc-manual"].children = [legend, ...["yes", "no", "unsure"].map((v) => Object.assign(new FakeInput("input"), { type: "radio", value: v }))];
-  byId["kc-form"].dataset.shareUrl = "https://walletcheck.greywick.digital";
+  byId["kc-form"].dataset.shareUrl = "https://pubkeycheck.greywick.digital";
   const win = new El("window");
-  const location = { origin: "https://walletcheck.greywick.digital", pathname: "/", search: "", hash };
+  const location = { origin: "https://pubkeycheck.greywick.digital", pathname: "/", search: "", hash };
   const replaced: string[] = [];
   Object.assign(globalThis, {
     HTMLInputElement: FakeInput,

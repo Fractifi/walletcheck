@@ -17,7 +17,7 @@ const h1 = [...html.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/g)].map((m) => m[1].repl
 if (h1.length !== 1) bad(`expected 1 <h1>, found ${h1.length}`);
 const desc = /<meta name="description" content="([^"]*)"/.exec(html)?.[1] ?? "";
 if (!desc || desc.length > 165) bad(`meta description missing or ${desc.length} chars (Google cuts near 160)`);
-if (!/<link rel="canonical" href="https:\/\/walletcheck\.greywick\.digital\/"/.test(html)) bad("canonical is not https://walletcheck.greywick.digital/");
+if (!/<link rel="canonical" href="https:\/\/pubkeycheck\.greywick\.digital\/"/.test(html)) bad("canonical is not https://pubkeycheck.greywick.digital/");
 
 // The share card: its alt is its text and has to carry the h1; platforms want 1200x630.
 const alt = /<meta property="og:image:alt" content="([^"]*)"/.exec(html)?.[1] ?? "";
@@ -41,7 +41,7 @@ for (const m of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
   if (!src && !/type="application\/ld\+json"/.test(attrs) && m[2].trim()) bad(`inline script (blocked by script-src 'self'): ${m[2].trim().slice(0, 60)}`);
 }
 for (const m of html.matchAll(/<link[^>]+href="(https?:[^"]+)"/g))
-  if (!m[1].startsWith("https://walletcheck.greywick.digital/")) bad(`link to another site's resource: ${m[1]}`);
+  if (!m[1].startsWith("https://pubkeycheck.greywick.digital/")) bad(`link to another site's resource: ${m[1]}`);
 
 // Every local asset the page references exists.
 for (const m of html.matchAll(/(?:href|src)="(\/(?:assets|_astro)\/[^"?]+)/g)) {

@@ -1,6 +1,6 @@
 # Wallet check
 
-[walletcheck.greywick.digital](https://walletcheck.greywick.digital): paste a public crypto address and see whether the public key behind it is already on-chain, and what to do about it. Built by Greywick Digital after Justin Drake's posts of 3 and 6 December 2026 on an improved classical attack on elliptic curve discrete log.
+[pubkeycheck.greywick.digital](https://pubkeycheck.greywick.digital): paste a public crypto address and see whether the public key behind it is already on-chain, and what to do about it. Built by Greywick Digital after Justin Drake's posts of 3 and 6 December 2026 on an improved classical attack on elliptic curve discrete log.
 
 ## How it keeps its promise
 
