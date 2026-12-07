@@ -31,22 +31,25 @@ const CALM =
 const BIG =
   "If you hold more than $10M, or hold coins for other people, plan to move to fresh addresses within weeks (Drake suggests 8 to 12), and from then on use a new address every time you spend, so no key that guards a balance is public.";
 const SCAM = "Nobody needs your recovery phrase to protect your coins. Any site, message, letter or person asking for it is stealing. Type it only into your own wallet app, and only to restore it.";
-// One share text for every outcome: a post never says whose key is exposed, or which address.
 /**
  * The opt-in share that carries the poster's address (after the #, so it never reaches a server).
  * The address is in the post anyway, so the text may say what anyone can check from it.
  */
 export function shareAddrText(v: Verdict): string {
-  const line = v.flag.startsWith("Exposed")
+  // An answered card rests on the poster's word, not on a lookup: say nothing about the result.
+  const line = v.title.startsWith("From your answer")
+    ? "I checked whether my wallet's public key is already on-chain."
+    : v.flag.startsWith("Exposed")
     ? "My address has an exposed public key, like most wallets that have ever sent a payment."
     : v.flag === "Not exposed"
-      ? "My address has not revealed its public key yet."
+      ? "No transaction from my address has shown its public key so far."
       : v.flag === "Public by design"
         ? "My address shows its public key by design."
         : "I checked whether my wallet's public key is already on-chain.";
   return `${line} See mine, or check yours:`;
 }
 
+// The default share: one text for every outcome, so a post never says whose key is exposed, or which address.
 export const SHARE_TEXT = "I checked whether my wallet's public key is already on-chain. Free, runs in your browser, never asks for a recovery phrase, and Greywick Digital never sees your address. Check yours:";
 
 const CURVE: Partial<Record<Detected["chain"], string>> = {
@@ -170,7 +173,13 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
     const namedCurve = taproot || mweb || (d.chain === "hbar" && obs?.curve === "secp256k1");
     return {
       tone: namedCurve ? "bad" : "info", flag: "Public by design",
-      title: taproot ? "Taproot addresses show their public key." : mweb ? "MWEB addresses show their public keys." : `On ${name}, your public key is visible by design.`,
+      title: taproot
+        ? "Taproot addresses show their public key."
+        : mweb
+          ? "MWEB addresses show their public keys."
+          : d.chain === "hbar" && !obs
+            ? "On Hedera, an account's key is usually public from the day it is created."
+            : `On ${name}, your public key is visible by design.`,
       body,
       actions: taproot || mweb
         ? [CALM, BIG, `To hide the key, move the coins to a new native SegWit address (${d.chain === "ltc" ? "ltc1q" : "bc1q"}) in your own wallet when you next transact.`]
@@ -235,6 +244,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
   // ---- an answer about a Hyperliquid API wallet: it holds nothing, and its orders are not its own transactions
   if (answer && asked?.apiWallet) {
     const main = "Check the main account: its key controls the funds.";
+    const settled = `${asked.source} Settled by your answer.`;
     if (answer === "yes")
       return {
         tone: "bad", flag: "Exposed", title: "From your answer: this API wallet's key is public.",
@@ -244,18 +254,28 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
           "This is the curve Drake's warning is about.",
         ],
         actions: [CALM, "If you no longer use it, revoke it in Hyperliquid's API settings, and create a new API wallet when you need one.", main, SCAM],
-        next: asked.next, source,
+        next: asked.next, source: settled,
       };
     if (answer === "no")
       return {
-        tone: "ok", flag: "Not exposed", title: "From your answer: this API wallet's key is still hidden.",
-        body: ["An API wallet's key shows only once it signs an order or another action.", "It holds no funds."],
-        actions: [main, SCAM], next: asked.next, source,
+        // Some chains did not answer: the key may have sent there, so this is not a clean "no".
+        tone: asked.retry ? "info" : "ok", flag: asked.retry ? "Not sure yet" : "Not exposed",
+        title: "From your answer: this API wallet's key is still hidden on Hyperliquid.",
+        body: [
+          "An API wallet's key shows only once it signs an order or another action.",
+          "It holds no funds.",
+          ...(asked.retry ? asked.notes.filter((n) => n.startsWith("Nothing sent on")) : []),
+          "A key can still leak elsewhere: by sending on any EVM chain, or by signing a message or permit with it.",
+        ],
+        actions: [main, SCAM], next: asked.next, source: settled,
       };
     return {
       tone: "info", flag: "Not sure yet", ask: true, question: asked.question, title: "Here is how to find out.",
-      body: ["Its orders do not show as transactions of this address. Open the main account's trade history on Hyperliquid: one order placed through this API wallet means its key is public."],
-      actions: [CALM], next: asked.next, source,
+      body: [
+        "Its orders do not show as transactions of this address, and Hyperliquid's trade history does not say which API wallet placed an order.",
+        "If a bot, script or app ever placed an order or made a transfer with this API wallet, its key is public. If you created it and never used it, it is not.",
+      ],
+      actions: [CALM], next: asked.next, source: settled,
     };
   }
 
@@ -336,7 +356,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
           : d.chain === "bch"
             ? ["If this key held coins before November 2020 and you claimed a fork coin from it (Bitcoin SV split off in 2018, eCash in 2020), that claim revealed the key: treat it as exposed."]
             : d.chain === "ltc"
-              ? ["If this key held litecoin before February 2018 and you claimed Litecoin Cash from it, that claim revealed the key: treat it as exposed."]
+              ? ["If this key held litecoin when Litecoin Cash split off (18 February 2018) and you claimed it, that claim revealed the key: treat it as exposed."]
               : []),
         "A key can still leak off-chain: by signing a message or permit with it, by sharing an extended public key (xpub) with an app, or by using the same key on another chain.",
       ],

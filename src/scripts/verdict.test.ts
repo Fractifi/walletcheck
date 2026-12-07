@@ -108,8 +108,31 @@ test("the opt-in address share says what the card says, and nothing stronger", a
   const card = (flag: string) => ({ tone: "info", flag, title: "", body: [], actions: [] }) as Parameters<typeof shareAddrText>[0];
   assert.match(shareAddrText(card("Exposed")), /^My address has an exposed public key/);
   assert.match(shareAddrText(card("Exposed, empty")), /^My address has an exposed public key/);
-  assert.match(shareAddrText(card("Not exposed")), /^My address has not revealed its public key yet\./);
+  assert.match(shareAddrText(card("Not exposed")), /^No transaction from my address has shown its public key so far\./);
+  const answered = { ...card("Exposed"), title: "From your answer: this address has revealed its public key." };
+  assert.match(shareAddrText(answered), /^I checked whether my wallet's public key is already on-chain\./);
   assert.match(shareAddrText(card("Public by design")), /^My address shows its public key by design\./);
   for (const f of ["Not sure yet", "Smart wallet", "No key", "One question"])
     assert.match(shareAddrText(card(f)), /^I checked whether my wallet's public key is already on-chain\./, f);
+});
+
+test("API-wallet answers: a gap in the lookup is not a clean no, and the cards name their source", () => {
+  const asked = obs({ apiWallet: true, next: [MASTER], source: "Looked up just now on publicnode.com and api.hyperliquid.xyz, from your browser." });
+  const no = verdictFor(evmAddr, undefined, "no", asked);
+  assert.equal(no.tone, "ok");
+  assert.match(no.body.join(" "), /leak elsewhere/);
+  assert.match(no.source ?? "", /api\.hyperliquid\.xyz.*Settled by your answer\./);
+  const gap = obs({ ...asked, retry: true, notes: ["Nothing sent on the 11 chains that answered, but Arbitrum One did not answer, so we cannot tell yet."] });
+  const noGap = verdictFor(evmAddr, undefined, "no", gap);
+  assert.equal(noGap.tone, "info");
+  assert.match(noGap.body.join(" "), /Arbitrum One did not answer/);
+  assert.match(verdictFor(evmAddr, undefined, "unsure", asked).body.join(" "), /bot, script or app/);
+  for (const a of ["yes", "no", "unsure"] as const) assert.match(verdictFor(evmAddr, undefined, a, asked).source ?? "", /Settled by your answer\./, a);
+});
+
+test("an answered Hedera card hedges its title; Litecoin Cash names its split date", () => {
+  const hbar: Detected = { chain: "hbar", kind: "account", label: "HBAR", address: "0.0.1234567" };
+  assert.match(verdictFor(hbar, undefined, "no").title, /usually public/);
+  assert.equal(verdictFor(hbar, obs({ sent: true, curve: "ed25519" })).title, "On Hedera, your public key is visible by design.");
+  assert.match(verdictFor({ chain: "ltc", kind: "p2wpkh", label: "LTC", address: "ltc1q..." }, obs({ sent: false })).body.join(" "), /18 February 2018/);
 });

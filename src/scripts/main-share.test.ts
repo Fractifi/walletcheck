@@ -1,68 +1,139 @@
 // node --test src/scripts/*.test.ts
-// Sharing with an address: opt-in only, and the address travels after the # (never sent to a
-// server), never in the path. A shared link fills the field and waits for the reader's Check.
+// Sharing with an address: opt-in, only for the visitor's own address on a plain card, never for a
+// shape a private key shares, and after the # (never sent to our server), never in the path. A
+// shared link fills the field only with an address, says so, and waits for the reader's Check.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { setupDom } from "./test-dom.ts";
 import { EVM_CHAINS } from "./checks.ts";
 
 const ADDR = "0x4f51950425824dBaC8F8Ec950aCCaCb54ec1F7CA";
+const MASTER = "0x2222222222222222222222222222222222222222";
 const { byId, win, location, replaced } = setupDom("#" + ADDR);
 
+// EVM chains answer "sent" (so the card says Exposed); Bitcoin explorers answer "never used".
+let hlRole = "missing";
 const calls: string[] = [];
+const zero = { funded_txo_count: 0, funded_txo_sum: 0, spent_txo_count: 0, spent_txo_sum: 0, tx_count: 0 };
+const json = (v: unknown) => new Response(JSON.stringify(v));
 globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
   const u = new URL(String(url));
   calls.push(u.host);
   const body = init?.body ? JSON.parse(String(init.body)) : null;
-  if (u.host === "api.hyperliquid.xyz") return new Response(JSON.stringify({ role: "missing" }));
+  if (u.host === "mempool.space") return json({ chain_stats: zero, mempool_stats: zero });
+  if (u.host === "api.haskoin.com") return json({ received: 0, confirmed: 0, unconfirmed: 0, txs: 0 });
+  if (u.host === "api.hyperliquid.xyz") return json(body.type === "userRole" ? { role: hlRole, data: { user: MASTER } } : {});
   const c = EVM_CHAINS.find((x) => x.host === u.host)!;
-  return new Response(JSON.stringify([{ id: 1, result: "0x" + c.id.toString(16) }, { id: 2, result: "0x1" }, { id: 3, result: "0x" }].slice(0, body.length)));
+  const nonce = hlRole === "agent" ? "0x0" : "0x1";
+  return json([{ id: 1, result: "0x" + c.id.toString(16) }, { id: 2, result: nonce }, { id: 3, result: "0x" }].slice(0, body.length));
 }) as typeof fetch;
 
 await import("./main.ts");
 const tick = () => new Promise((r) => setTimeout(r, 30));
-
-test("a shared link fills in the address, clears it from the address bar, and looks nothing up", async () => {
+const input = byId["kc-input"];
+const share = () => byId["kc-share-addr"];
+const paste = async (s: string) => {
+  input.fire("paste");
+  input.value = s;
+  input.fire("input", { inputType: "insertFromPaste" });
   await tick();
-  assert.equal(byId["kc-input"].value, ADDR);
-  assert.deepEqual(replaced, ["/"]);
-  assert.equal(location.hash, "");
-  assert.equal(calls.length, 0);
-});
-
-test("the default share carries no address; the opt-in one carries it after the #", async () => {
+};
+const check = async () => {
   byId["kc-form"].fire("submit");
   await tick();
   await tick();
-  assert.equal(byId["kc-result"].hidden, false);
+};
+const radio = (v: string) => byId["kc-manual"].children.find((c: any) => c.value === v);
+
+test("a shared link fills in the address, says it came from a link, clears the address bar, and looks nothing up", async () => {
+  await tick();
+  assert.equal(input.value, ADDR);
+  assert.deepEqual(replaced, ["/"]);
+  assert.equal(location.hash, "");
+  assert.equal(calls.length, 0);
+  assert.match(byId["kc-who"].textContent, /came from the link you opened/);
+});
+
+test("a link's address is someone else's: its card offers no share with that address", async () => {
+  await check();
+  assert.equal(byId["kc-flag"].textContent, "Exposed");
+  assert.equal(share().hidden, true);
+  assert.equal(byId["kc-share-addr-x"].href, "#");
+});
+
+test("the default share carries no address; the opt-in one carries the visitor's own after the #", async () => {
+  await paste(ADDR);
+  assert.doesNotMatch(byId["kc-who"].textContent, /came from the link/);
+  await check();
   const plain = decodeURIComponent(byId["kc-share-x"].href);
   assert.doesNotMatch(plain, new RegExp(ADDR, "i"));
-  assert.equal(byId["kc-share-addr"].hidden, false);
+  assert.equal(share().hidden, false);
   assert.equal(byId["kc-share-addr-panel"].hidden, true, "the warning panel opens only on request");
-  byId["kc-share-addr"].fire("click");
+  share().fire("click");
   assert.equal(byId["kc-share-addr-panel"].hidden, false);
   const withAddr = decodeURIComponent(decodeURIComponent(byId["kc-share-addr-x"].href));
-  assert.ok(withAddr.toLowerCase().includes(`https://pubkeycheck.greywick.digital/#${ADDR.toLowerCase()}`), withAddr);
+  assert.ok(withAddr.includes(`https://pubkeycheck.greywick.digital/#${ADDR}`), "the address as the visitor gave it, checksum kept");
   assert.match(withAddr, /text=My address has an exposed public key, like most wallets that have ever sent a payment\. See mine, or check yours:/);
   assert.doesNotMatch(withAddr, new RegExp(`digital/${ADDR}`, "i"));
 });
 
+test("a 0x + 64 hex string may be a private key: never offered for sharing, asked or answered", async () => {
+  await paste("0x" + "ab".repeat(32));
+  await check();
+  assert.equal(share().hidden, true);
+  byId["kc-manual"].fire("click", { target: radio("no") });
+  await tick();
+  assert.equal(byId["kc-flag"].textContent, "Not exposed");
+  assert.equal(share().hidden, true);
+  assert.equal(byId["kc-share-addr-x"].href, "#");
+});
+
+test("an owner's or main account's card is someone else's address: no share with it", async () => {
+  hlRole = "agent";
+  await paste("0x1111111111111111111111111111111111111111");
+  await check();
+  assert.equal(share().hidden, true, "a card that asks a question offers no share");
+  hlRole = "missing";
+  byId["kc-next"].children[0].fire("click");
+  await tick();
+  await tick();
+  assert.equal(byId["kc-flag"].textContent, "Exposed");
+  assert.equal(share().hidden, true);
+});
+
+test("a chain picked under 'Also valid on' cannot travel in the link: no share", async () => {
+  await paste("1BpEi6DfDAUFd7GtittLSdBeYJvcoaVggu");
+  await check();
+  assert.equal(share().hidden, false);
+  byId["kc-alt"].children.find((c: any) => typeof c === "object" && c.dataset.chain === "bch").fire("click");
+  await check();
+  assert.equal(share().hidden, true);
+});
+
 test("the skip link's #main is an anchor, not an address", async () => {
   byId["main"] = new (byId["kc-go"].constructor as any)("main", "main");
-  byId["kc-input"].value = "";
+  input.value = "";
   location.hash = "#main";
   win.fire("hashchange");
   await tick();
-  assert.equal(byId["kc-input"].value, "");
+  assert.equal(input.value, "");
   assert.equal(location.hash, "#main", "an anchor stays in the address bar");
   delete byId["main"];
 });
 
-test("a shared link holding a secret is refused like a paste, with no share offered", async () => {
+test("a link holding a secret never reaches the field and shows no warning card", async () => {
+  byId["kc-clear"].fire("click");
   location.hash = "#" + encodeURIComponent("abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about");
   win.fire("hashchange");
   await tick();
-  assert.equal(byId["kc-input"].value, "");
-  assert.match(byId["kc-title"].textContent, /recovery phrase/);
-  assert.equal(byId["kc-share-addr"].hidden, true);
+  assert.equal(input.value, "");
+  assert.equal(byId["kc-result"].hidden, true);
+  assert.equal(location.hash, "");
+  assert.match(byId["kc-err"].textContent, /did not hold an address/);
+});
+
+test("`hidden` wins over the button's display rule in the stylesheet", () => {
+  const css = readFileSync(new URL("../../public/assets/site.css", import.meta.url), "utf8");
+  assert.match(css, /\.kc \[hidden\] \{ display: none !important; \}/);
 });

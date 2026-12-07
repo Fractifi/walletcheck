@@ -182,3 +182,16 @@ test("XRPL: an unreadable history for a missing account is 'not sure'", async ()
   stub({ "xrplcluster.com": (_u, b) => json(b.method === "account_info" ? { result: { error: "actNotFound" } } : { result: { ledger_index_min: 99000000, transactions: [] } }) });
   assert.equal((await lookup(xrp)).sent, null);
 });
+
+test("an API wallet with a chain that did not answer is not settled, and its main account is lowercased", async () => {
+  const master = "0xAbCdEf0000000000000000000000000000000001";
+  stub({
+    "*.publicnode.com": (u) => (chainOf(u).name === "Arbitrum One" ? new Response("", { status: 503 }) : rpc("0x0")(u)),
+    "api.hyperliquid.xyz": (_u, b) => json(b.type === "userRole" ? { role: "agent", data: { user: master } } : {}),
+  });
+  const a = await lookup(evm);
+  assert.equal(a.apiWallet, true);
+  assert.equal(a.retry, true);
+  assert.match(a.notes.join(" "), /Arbitrum One did not answer/);
+  assert.deepEqual(a.next, [master.toLowerCase()]);
+});

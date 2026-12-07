@@ -5,6 +5,9 @@ import { lookup, providersFor, modeFor, CHAIN_NAMES, type Observation } from "./
 import { verdictFor, secretVerdict, shareAddrText, SHARE_TEXT, STAKE_QUESTION, type Verdict, type Answer } from "./verdict.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
+const HEX64 = /^(0x)?[0-9a-f]{64}$/i;
+const LINK_IGNORED = "The link you opened did not hold an address, so the page ignored it. Nothing was sent.";
+const LINK_NOTE = "This address came from the link you opened, so it is probably someone else's. To check your own, clear the field and paste it.";
 
 const CHECKSUM = "This looks like an address with a typo: its checksum does not match. Copy it again from your wallet.";
 const NAME = "Names like this are not looked up, because that would send the name to another service. Paste the address your wallet shows for it.";
@@ -47,6 +50,10 @@ function init() {
   let seq = 0;
   // The address behind the card on show, for the opt-in "Share with my address".
   let shown = "";
+  // The address the visitor gave, as they gave it; null while the field holds a shared link's.
+  // Only the card for this address may be shared (an owner's card shows a different one).
+  let entered: string | null = "";
+  const ownForm = (raw: string, address: string) => (raw.trim().toLowerCase() === address.toLowerCase() ? raw.trim() : address);
   const shareAddr = $<HTMLButtonElement>("kc-share-addr");
   const shareAddrPanel = $("kc-share-addr-panel");
 
@@ -123,6 +130,7 @@ function init() {
     owners = [];
     ownerCheck = false;
     asked = null;
+    entered = "";
     idle();
     if (status) status.textContent = "";
     const d = await detect(input.value);
@@ -132,6 +140,7 @@ function init() {
     who.textContent = "";
     if (d.ok) {
       current = d.found;
+      entered = ownForm(input.value, d.found.address);
       describe(d.found);
     } else if ("secret" in d) {
       input.value = "";
@@ -225,6 +234,7 @@ function init() {
     showError("");
     if (copy) copy.textContent = "Copy link";
     shown = "";
+    entered = "";
     input.focus();
   });
 
@@ -232,11 +242,13 @@ function init() {
     if (!shareAddrPanel) return;
     shareAddrPanel.hidden = !shareAddrPanel.hidden;
     shareAddr.setAttribute("aria-expanded", String(!shareAddrPanel.hidden));
+    // The panel sits after "Check another address": take keyboard focus straight to its link.
+    if (!shareAddrPanel.hidden) $("kc-share-addr-x")?.focus();
   });
 
   // A shared link carries an address after the # (never sent to a server). Fill it in, name the
   // explorers, and wait for the reader to press Check. Then drop it from the address bar.
-  const openShared = () => {
+  const openShared = async () => {
     let raw = "";
     try {
       raw = decodeURIComponent(location.hash.slice(1)).trim();
@@ -244,13 +256,26 @@ function init() {
       raw = "";
     }
     // The skip link's #main and any other in-page anchor are not addresses.
-    if (!raw || raw.length > 200 || document.getElementById(raw)) return;
+    if (!raw || document.getElementById(raw)) return;
+    // Only an address enters the field. A secret in a link is dropped unseen, with no warning card
+    // a stranger could use as a prop; anything else (a stale anchor) is left alone.
+    const d = raw.length <= 1100 ? await detect(raw) : null;
+    if (!d?.ok) {
+      if (d && "secret" in d) {
+        history.replaceState(null, "", location.pathname + location.search);
+        showError(LINK_IGNORED);
+      }
+      return;
+    }
     history.replaceState(null, "", location.pathname + location.search);
     input.value = raw;
-    void onInput(true);
+    await onInput(true);
+    if (current?.address !== d.found.address) return;
+    entered = null;
+    who.textContent = `${LINK_NOTE} ${who.textContent}`;
   };
-  window.addEventListener("hashchange", openShared);
-  openShared();
+  window.addEventListener("hashchange", () => void openShared());
+  void openShared();
 
   const shareUrl = form.dataset.shareUrl ?? location.origin + location.pathname;
   copy?.addEventListener("click", async () => {
@@ -308,8 +333,12 @@ function init() {
     next.hidden = !toCheck.length;
     // One text for every outcome: a post says nothing about the poster's key or address.
     $<HTMLAnchorElement>("kc-share-x")!.href = `https://x.com/intent/post?text=${encodeURIComponent(SHARE_TEXT)}&url=${encodeURIComponent(shareUrl)}`;
-    // Opt-in only, and only for a real address: the address goes after the #, never into the path.
-    const withAddr = address ? shown : "";
+    // Opt-in only, the address after the #, never in the path. Only for the visitor's own address
+    // on a card that says something plain; never for a shape a private key shares (0x + 64 hex);
+    // never for a chain picked under "Also valid on", which the link cannot carry.
+    const own = entered && shown.toLowerCase() === entered.toLowerCase() ? entered : "";
+    const plain = /^(Exposed|Not exposed|Public by design)/.test(v.flag);
+    const withAddr = address && own && plain && !HEX64.test(own) && (!chosen || chosen === current?.chain) ? own : "";
     if (shareAddr) shareAddr.hidden = !withAddr;
     if (shareAddrPanel) shareAddrPanel.hidden = true;
     shareAddr?.setAttribute("aria-expanded", "false");

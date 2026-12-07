@@ -38,7 +38,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
         <p class="tag">Wallet check</p>
         <h1 class="h1">Is your public key already on-chain?</h1>
         <p class="kc-why">Some leading researchers now think the math behind Bitcoin and Ethereum keys is weaker than believed. An attack needs the public key, which most addresses reveal the first time they send and some show from the start. No attack has been shown in public. <a class="link-u" href={PQ_URL} target="_blank" rel="noopener">Read the timeline</a></p>
-        <p class="lede">Paste an address from any of the 50 largest coins to see whether its key is public and what to do. It is free, it runs in your browser, and we never see your address.</p>
+        <p class="lede">Paste an address from any of the 50 largest coins to see whether its key is public and what to do. <span class="kc-lede-2">It is free, it runs in your browser, and we never see your address.</span></p>
       </div>
 
       <form class="form-card kc" id="kc-form" novalidate autocomplete="off" data-share-url={shareUrl}>
@@ -85,8 +85,8 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
             <button class="btn-link" type="button" id="kc-clear">Check another address</button>
           </div>
           <div class="kc-share-addr" id="kc-share-addr-panel" hidden>
-            <p>This puts your full address in a public post. Anyone can then link it to you, and scammers look for people with exposed keys. Our servers still never see it: it travels after the #, which browsers do not send to any server.</p>
-            <a class="btn btn-secondary" id="kc-share-addr-x" href="#" target="_blank" rel="noopener noreferrer">Post on X with my address</a>
+            <p id="kc-share-addr-warn">Opening X sends your address to X, even if you do not post, and posting makes it public. Anyone can then link it to you, and scammers look for people with exposed keys. Our servers still never see it: in the link it sits after the #, which browsers do not send to this site.</p>
+            <a class="btn btn-secondary" id="kc-share-addr-x" href="#" target="_blank" rel="noopener noreferrer" aria-describedby="kc-share-addr-warn">Post on X with my address</a>
           </div>
         </div>
 
@@ -99,8 +99,8 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
           <label class="choice"><input type="radio" name="kc-sent" value="unsure" /> I am not sure</label>
         </fieldset>
       </form>
-      <!-- No action, no method: an address never becomes part of a URL, so it never reaches
-           our server logs, the browser history or a referrer. -->
+      <!-- No action, no method: a checked address never becomes part of a URL. Only the opt-in
+           share puts one in a link, after the #, so it never reaches our server logs or a referrer. -->
     </div>
   </section>
 
@@ -184,7 +184,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
       </div>
       <div class="kc-prose" data-rv>
         <ul class="bullets kc-list">
-          <li>The check runs in your browser. Your address is never sent to our servers and never saved. It goes into a link only if you choose Share with my address, and even then after the #, which browsers do not send to any server. Like any website, our host logs your IP address when this page loads.</li>
+          <li>The check runs in your browser. Your address is never sent to our servers and never saved by us. It goes into a link only if you choose Share with my address, which sends it to X. In that link it sits after the #, so our servers still never see it, though a browser that opens the link keeps it in its history. Like any website, our host logs your IP address when this page loads.</li>
           <li>To look an address up, your browser asks public block explorers directly: one or two services, which the page names before you press the button. They see your IP address and the address, as they would if you visited them yourself. Use a VPN or Tor if that matters to you.</li>
           <li>This page loads no analytics, no advertising pixel and no tracker, and sets no cookies. Its Content-Security-Policy header lets your browser connect only to the explorers it names. You can read that header in your browser's developer tools.</li>
           <li>Rather not ask any explorer? Use <em>Answer one question instead</em>. The answer is worked out on this page.</li>
