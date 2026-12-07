@@ -40,6 +40,10 @@
 .kc-cta-h { font-weight: 500; color: var(--text); }
 .kc-cta-btns { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 4px; }
 .kc-share { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding-top: 6px; border-top: 1px solid var(--mock-line); }
+.kc-share-addr { display: grid; gap: 10px; padding: 12px 14px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--mock-line); }
+.kc-share-addr[hidden] { display: none; }
+.kc-share-addr p { margin: 0; font-size: var(--fs-small); color: var(--text-2); }
+.kc-share-addr .btn { justify-self: start; white-space: normal; }
 .kc-share .btn-link { margin-left: auto; font-size: var(--fs-small); }
 .kc-prose { display: flex; flex-direction: column; gap: 14px; max-width: var(--article-col); }
 .kc-list { display: flex; flex-direction: column; gap: 10px; color: var(--text-2); }

@@ -102,3 +102,14 @@ test("an answer about a Hyperliquid API wallet keeps its main account and fits w
   assert.match(unsure.body.join(" "), /trade history/);
   assert.doesNotMatch(unsure.body.join(" "), /block explorer/);
 });
+
+test("the opt-in address share says what the card says, and nothing stronger", async () => {
+  const { shareAddrText } = await import("./verdict.ts");
+  const card = (flag: string) => ({ tone: "info", flag, title: "", body: [], actions: [] }) as Parameters<typeof shareAddrText>[0];
+  assert.match(shareAddrText(card("Exposed")), /^My address has an exposed public key/);
+  assert.match(shareAddrText(card("Exposed, empty")), /^My address has an exposed public key/);
+  assert.match(shareAddrText(card("Not exposed")), /^My address has not revealed its public key yet\./);
+  assert.match(shareAddrText(card("Public by design")), /^My address shows its public key by design\./);
+  for (const f of ["Not sure yet", "Smart wallet", "No key", "One question"])
+    assert.match(shareAddrText(card(f)), /^I checked whether my wallet's public key is already on-chain\./, f);
+});
