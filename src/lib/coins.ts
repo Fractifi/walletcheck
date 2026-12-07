@@ -1,7 +1,7 @@
-// The coverage table on /walletcheck: the 50 largest coins on CoinMarketCap, read on
+// The coverage table on the wallet check page: the 50 largest coins on CoinMarketCap, read on
 // 7 December 2026 (ranks 16-50 from the page's table order). Re-read the ranking at
 // https://coinmarketcap.com/ when updating, and change RANKED_ON with it.
-// "What the check does" must match src/scripts/walletcheck/checks.ts.
+// "What the check does" must match src/scripts/checks.ts.
 
 export const RANKED_ON = "7 December 2026";
 

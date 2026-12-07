@@ -137,3 +137,45 @@ test("Avalanche: an unfinished scan is 'not sure'", async () => {
   stub({ "data-api.avax.network": () => json({ utxos: [{ addresses: ["a"], threshold: 1 }], nextPageToken: "more" }) });
   assert.equal((await lookup(avax)).sent, null);
 });
+
+// ---------------------------------------------------------------- second review
+
+test("a Hyperliquid API wallet is 'not sure' and names its main account; a vault has no key", async () => {
+  const master = "0x2222222222222222222222222222222222222222";
+  stub({ "*.publicnode.com": rpc("0x0"), "api.hyperliquid.xyz": (_u, b) => json(b.type === "userRole" ? { role: "agent", data: { user: master } } : {}) });
+  const a = await lookup(evm);
+  assert.equal(a.sent, null);
+  assert.deepEqual(a.next, [master]);
+  assert.doesNotMatch(a.notes.join(" "), /no actions on Hyperliquid/);
+  stub({ "*.publicnode.com": rpc("0x0"), "api.hyperliquid.xyz": core("vault") });
+  const v = await lookup(evm);
+  assert.equal(v.keyless, true);
+});
+
+test("an empty nonce ('0x') is not a zero nonce", async () => {
+  stub({ "*.publicnode.com": rpc("0x"), "api.hyperliquid.xyz": core("missing") });
+  assert.equal((await lookup(evm)).sent, null);
+});
+
+test("a wrapped SegWit (3...) address spent only on Bitcoin Cash is 'not sure'", async () => {
+  const p2sh: Detected = { chain: "btc", kind: "p2sh", label: "BTC", address: "3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy" };
+  stub({ "mempool.space": esplora(0), "api.haskoin.com": haskoin({ received: 100, confirmed: 0 }) });
+  assert.equal((await lookup(p2sh)).sent, null);
+});
+
+test("a Bitcoin Cash address with no Bitcoin form is not stuck on 'not sure'", async () => {
+  const { cashaddrEncode } = await import("./encoding.ts");
+  const p2sh32 = cashaddrEncode("bitcoincash", 1, new Uint8Array(32).fill(7));
+  stub({ "api.haskoin.com": haskoin({ received: 100, confirmed: 100 }) });
+  assert.equal((await lookup({ chain: "bch", kind: "p2sh", label: "BCH", address: p2sh32 })).sent, false);
+});
+
+test("XRPL: an unreadable history for a missing account is 'not sure'", async () => {
+  const xrp: Detected = { chain: "xrp", kind: "account", label: "XRP", address: "rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh" };
+  stub({ "xrplcluster.com": (_u, b) => json(b.method === "account_info" ? { result: { error: "actNotFound" } } : { result: { error: "slowDown" } }) });
+  const o = await lookup(xrp);
+  assert.equal(o.sent, null);
+  assert.match(o.notes.join(" "), /could not list the account's history/);
+  stub({ "xrplcluster.com": (_u, b) => json(b.method === "account_info" ? { result: { error: "actNotFound" } } : { result: { ledger_index_min: 99000000, transactions: [] } }) });
+  assert.equal((await lookup(xrp)).sent, null);
+});

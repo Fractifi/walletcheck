@@ -6,7 +6,7 @@
 
 The page says it never sees your address and stores nothing. That holds because:
 
-- **There is no server code.** The site is static files. The visitor's browser asks one public block explorer directly (`src/scripts/checks.ts`, every host listed there) and the page names that explorer before the visitor presses Check.
+- **There is no server code.** The site is static files. The visitor's browser asks public block explorers directly, one or two per check (`src/scripts/checks.ts`, every host listed there), and the page names them before the visitor presses Check.
 - **The browser enforces it.** `vercel.json` sends a Content-Security-Policy that allows connections only to those explorers and scripts only from this site. `src/scripts/csp.test.ts` fails if `checks.ts` and the CSP drift apart.
 - **No trackers, no inline scripts.** `scripts/check.mjs` fails the build on any tracker string, third-party script or inline script.
 - **The address never becomes part of a URL.** The form has no action; requests go out with no cookies and no referrer.

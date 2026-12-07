@@ -14,6 +14,10 @@ const title = 'Wallet check: is your public key already on-chain? | Greywick Dig
 const description = 'Paste a public address from any of the 50 largest coins and see if its public key is already on-chain. Runs in your browser. We never see your address.';
 // The card's text. scripts/check.mjs fails if it stops carrying the h1 below.
 const ogAlt = 'Is your public key already on-chain? A free address check by Greywick Digital for the 50 largest coins. It runs in your browser and stores nothing.';
+// The result card's offer. SERVICE_URL stays empty until the post-quantum service page is live;
+// the link appears as soon as it is set. Plain links: nothing about the check goes with them.
+const BOOKING_URL = 'https://cal.com/greywick.digital/30min';
+const SERVICE_URL = '';
 const REPO = 'https://github.com/Fractifi/walletcheck';
 const shareUrl = 'https://walletcheck.greywick.digital';
 const DRAKE_1 = 'https://x.com/drakefjustin/status/2128545577956782355';
@@ -39,7 +43,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
       <form class="form-card kc" id="kc-form" novalidate autocomplete="off" data-share-url={shareUrl}>
         <div class="field" id="kc-field">
           <label class="lbl" for="kc-input">Public address</label>
-          <input class="input mono" id="kc-input" aria-describedby="kc-err kc-hint" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="bc1q..., 0x..., T..., r..., or any address you receive coins at" />
+          <input class="input mono" id="kc-input" aria-describedby="kc-err kc-hint kc-who" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="bc1q..., 0x..., T..., r..., or any address you receive coins at" />
           <p class="err" id="kc-err" role="alert"></p>
           <p class="hint" id="kc-hint">Only paste an address you receive coins at. No honest site asks for your recovery phrase or private key, and this one never will.</p>
         </div>
@@ -65,6 +69,14 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
           <ul class="bullets kc-do" id="kc-do"></ul>
           <div class="kc-next" id="kc-next" hidden></div>
           <p class="kc-src micro" id="kc-src"></p>
+          <div class="kc-cta" id="kc-cta">
+            <p class="kc-cta-h">Responsible for large or shared holdings?</p>
+            <p>Greywick Digital helps exchanges, funds and treasury teams plan their move to post-quantum signatures. The first 30-minute evaluation is free.</p>
+            <div class="kc-cta-btns">
+              <a class="btn btn-primary" href={BOOKING_URL} target="_blank" rel="noopener noreferrer">Book a free security evaluation</a>
+              {SERVICE_URL && <a class="btn btn-secondary" href={SERVICE_URL}>Read about our post-quantum migration service</a>}
+            </div>
+          </div>
           <div class="kc-share">
             <a class="btn btn-secondary" id="kc-share-x" href="#" target="_blank" rel="noopener noreferrer">Share on X</a>
             <button class="btn btn-secondary" type="button" id="kc-copy">Copy link</button>
@@ -72,10 +84,12 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
           </div>
         </div>
 
+        <p class="kc-sr" id="kc-status" role="status"></p>
+
         <fieldset class="choices kc-manual" id="kc-manual" hidden>
           <legend>Without asking any explorer: has this address ever sent coins or signed a transaction?</legend>
           <label class="choice"><input type="radio" name="kc-sent" value="yes" /> Yes</label>
-          <label class="choice"><input type="radio" name="kc-sent" value="no" /> No, it has only received</label>
+          <label class="choice"><input type="radio" name="kc-sent" value="no" /> No</label>
           <label class="choice"><input type="radio" name="kc-sent" value="unsure" /> I am not sure</label>
         </fieldset>
       </form>
@@ -125,7 +139,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
           <li>Withdraw to a wallet you control, with a fresh address for each withdrawal, as <a class="link-u" href={DRAKE_2} target="_blank" rel="noopener noreferrer">Drake advises</a>.</li>
           <li>Find the Tornado Cash interface through several current project channels yourself. We link to none, because fake ones are circulating.</li>
           <li>RAILGUN and Privacy Pools also use BN254 and have said there is no rush. Follow their own announcements.</li>
-          <li>This page cannot see pool deposits. They are not linked to your address, which is the point of a privacy pool.</li>
+          <li>This page cannot see what you hold in a pool: your note, not your address, controls a deposit.</li>
         </ul>
       </div>
     </div>
@@ -164,7 +178,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
       <div class="kc-prose" data-rv>
         <ul class="bullets kc-list">
           <li>The check runs in your browser. Your address is never sent to our servers, never put in a link and never saved. Like any website, our host logs your IP address when this page loads.</li>
-          <li>To look an address up, your browser asks one public block explorer directly, and the page names it before you press the button. That explorer sees your IP address and the address, as it would if you visited it yourself. Use a VPN or Tor if that matters to you.</li>
+          <li>To look an address up, your browser asks public block explorers directly: one or two services, which the page names before you press the button. They see your IP address and the address, as they would if you visited them yourself. Use a VPN or Tor if that matters to you.</li>
           <li>This page loads no analytics, no advertising pixel and no tracker, and sets no cookies. Its Content-Security-Policy header lets your browser connect only to the explorers it names. You can read that header in your browser's developer tools.</li>
           <li>Rather not ask any explorer? Use <em>Answer one question instead</em>. The answer is worked out on this page.</li>
           <li>The <a href={REPO} rel="noopener">source code is public on GitHub</a>, so anyone can check what this page does with an address.</li>
@@ -222,7 +236,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
         </details>
         <details name="faq">
           <summary><h3 class="h6">Who made this?</h3></summary>
-          <p>Greywick Digital builds tokenization engines on Canton Network. We made this check because people deserve a calm answer to whether they are affected, from a tool built to need as little trust as possible: it stores nothing, sends your address only to the one explorer it names, and runs in your browser, from <a href={REPO} rel="noopener">source code anyone can read</a>.</p>
+          <p>Greywick Digital builds tokenization engines on Canton Network. We made this check because people deserve a calm answer to whether they are affected, from a tool built to need as little trust as possible: it stores nothing, sends your address only to the explorers it names, and runs in your browser, from <a href={REPO} rel="noopener">source code anyone can read</a>.</p>
         </details>
       </div>
       <p class="tbl-note">Information only, not financial or legal advice. The steps on this page follow the public guidance of Justin Drake and the Ethereum Foundation. The check cannot see keys revealed off-chain: in signed messages, through an extended public key shared with an app, or on chains it does not check.</p>

@@ -28,8 +28,14 @@
 .kc-body p, .kc-prose p { margin: 0; font-size: var(--fs-small); line-height: var(--lh-body); color: var(--text-2); }
 .kc-do { display: flex; flex-direction: column; gap: 6px; color: var(--text-2); }
 .kc-src { color: var(--text-3); }
+.kc-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .kc-next { display: flex; flex-wrap: wrap; gap: 8px; }
 .kc-next[hidden] { display: none; }
+.kc-cta { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--mock-line); border-radius: 12px; }
+.kc-cta[hidden] { display: none; }
+.kc-cta p { margin: 0; }
+.kc-cta-h { font-weight: 500; color: var(--text); }
+.kc-cta-btns { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 4px; }
 .kc-share { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding-top: 6px; border-top: 1px solid var(--mock-line); }
 .kc-share .btn-link { margin-left: auto; font-size: var(--fs-small); }
 .kc-prose { display: flex; flex-direction: column; gap: 14px; max-width: var(--article-col); }

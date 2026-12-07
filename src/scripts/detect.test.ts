@@ -216,3 +216,18 @@ test("EVM: one note for a single-case address, upper or lower", async () => {
   assert.equal(upper.address, lower.address);
   assert.equal((await found("0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed")).note, undefined);
 });
+
+test("more private-key export formats are refused", async () => {
+  const solanaJson = JSON.stringify(Array.from({ length: 64 }, (_, i) => (i * 7) % 256));
+  assert.deepEqual(await detect(solanaJson), { ok: false, secret: "private-key" });
+  // The XRPL documentation's example secp256k1 seed and a Stellar secret-shaped string.
+  assert.deepEqual(await detect("snoPBrXtMeMyMHUVTgbuqAfg1SUTb"), { ok: false, secret: "private-key" });
+  assert.deepEqual(await detect("S" + "A".repeat(55)), { ok: false, secret: "private-key" });
+  const nearSecret = "ed25519:" + "3".repeat(88);
+  assert.deepEqual(await detect(nearSecret), { ok: false, secret: "private-key" });
+});
+
+test("TON raw addresses need workchain 0 or -1", async () => {
+  assert.equal((await detect("0:" + "a".repeat(64))).ok, true);
+  assert.equal((await detect("12:" + "a".repeat(64))).ok, false);
+});

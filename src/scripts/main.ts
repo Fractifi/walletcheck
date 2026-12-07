@@ -30,12 +30,16 @@ function init() {
   const manualOpen = $<HTMLButtonElement>("kc-manual-open")!;
   const result = $("kc-result")!;
   const copy = $<HTMLButtonElement>("kc-copy");
+  const status = $("kc-status");
 
   let current: Detected | null = null;
   let chosen: ChainId | null = null;
   // A smart wallet's owners stay on the card while the visitor checks them one by one.
   let owners: string[] = [];
+  let ownersOfSafe = false;
   let ownerCheck = false;
+  // The visitor opened the question themselves: typing must not close it.
+  let manualByHand = false;
   // Every input, switch and run takes a number; an answer that comes back after a newer one started is dropped.
   let seq = 0;
 
@@ -45,11 +49,17 @@ function init() {
     input.setAttribute("aria-invalid", String(!!msg));
   };
 
-  const resetQuestion = () => {
-    manual.hidden = true;
+  const resetQuestion = (keepOpen = false) => {
+    manual.hidden = !keepOpen;
+    if (!keepOpen) manualByHand = false;
     legend.textContent = defaultQuestion;
     manual.querySelectorAll("input").forEach((r) => ((r as HTMLInputElement).checked = false));
-    manualOpen.setAttribute("aria-expanded", "false");
+    manualOpen.setAttribute("aria-expanded", String(keepOpen));
+  };
+
+  const idle = () => {
+    go.disabled = false;
+    go.textContent = "Check address";
   };
 
   const disclose = (d: Detected) => {
@@ -93,14 +103,16 @@ function init() {
 
   const onInput = async (pasted: boolean) => {
     const my = ++seq;
-    result.hidden = true;
-    resetQuestion();
-    owners = [];
-    ownerCheck = false;
-    const d = await detect(input.value);
-    if (my !== seq) return;
+    // Forget the old address at once, so a Check pressed now cannot look it up.
     current = null;
     chosen = null;
+    result.hidden = true;
+    resetQuestion(manualByHand);
+    owners = [];
+    ownerCheck = false;
+    idle();
+    const d = await detect(input.value);
+    if (my !== seq) return;
     showError("");
     box.hidden = true;
     if (d.ok) {
@@ -116,8 +128,8 @@ function init() {
     }
   };
 
-  input.addEventListener("input", () => void onInput(false));
-  input.addEventListener("paste", () => setTimeout(() => void onInput(true), 0));
+  // One handler: a separate paste handler would run detection twice and hide a secret's warning.
+  input.addEventListener("input", (e) => void onInput(/^insertFrom(Paste|Drop)/.test((e as InputEvent).inputType ?? "")));
 
   const run = async (answer?: Answer) => {
     const my = ++seq;
@@ -144,16 +156,20 @@ function init() {
       // An owner that never sent a transaction may still have signed for the wallet: not a "no".
       if (obs && ownerCheck && obs.sent === false) obs = { ...obs, sent: null, notes: [...obs.notes, SAFE_OWNER] };
       const v = verdictFor(target, obs, answer);
-      if (v.next?.length) owners = v.next;
-      render(v, `${CHAIN_NAMES[target.chain]}, address ending ${tail(target.address)}`, !answer);
+      if (v.next?.length) {
+        owners = v.next;
+        ownersOfSafe = !!obs?.contract;
+      }
+      const end = tail(target.address);
+      render(v, end ? `${CHAIN_NAMES[target.chain]}, address ending ${end}` : `${CHAIN_NAMES[target.chain]} account`, !answer);
       if (v.ask && !answer) {
         legend.textContent = v.question ?? defaultQuestion;
         manual.hidden = false;
         manualOpen.setAttribute("aria-expanded", "true");
       }
     } finally {
-      go.disabled = false;
-      go.textContent = "Check address";
+      // Only the newest run owns the button.
+      if (my === seq) idle();
     }
   };
 
@@ -164,6 +180,7 @@ function init() {
   });
   manualOpen.addEventListener("click", () => {
     const open = manual.hidden;
+    manualByHand = open;
     manual.hidden = !open;
     manualOpen.setAttribute("aria-expanded", String(open));
     if (open) (manual.querySelector("input") as HTMLInputElement | null)?.focus();
@@ -176,6 +193,7 @@ function init() {
 
   $("kc-clear")?.addEventListener("click", () => {
     ++seq;
+    idle();
     input.value = "";
     current = null;
     chosen = null;
@@ -205,24 +223,34 @@ function init() {
     const flag = $("kc-flag")!;
     flag.className = `flag ${v.tone}`;
     flag.textContent = v.flag;
+    // Announced to screen readers on every result, including answers that keep focus on the radio.
+    if (status) status.textContent = `${v.flag}: ${v.title}`;
+    if (copy) copy.textContent = "Copy link";
     $("kc-title")!.textContent = v.title;
     $("kc-body")!.replaceChildren(...v.body.map((t) => Object.assign(document.createElement("p"), { textContent: t })));
     $("kc-do")!.replaceChildren(...v.actions.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
     $("kc-do-h")!.hidden = !v.actions.length;
     $("kc-src")!.textContent = v.source ?? "";
+    // The offer sits under a real result, not under a refused secret.
+    $("kc-cta")!.hidden = !address;
     const next = $("kc-next")!;
     const toCheck = v.next ?? (ownerCheck ? owners : []);
     next.replaceChildren(
-      ...toCheck.map((owner) => {
+      ...toCheck.map((owner, i) => {
         const b = document.createElement("button");
         b.type = "button";
-        b.className = "btn btn-secondary kc-owner mono";
-        b.textContent = `Check owner ending ${tail(owner)}`;
+        b.className = "btn btn-secondary kc-owner";
+        // No address characters on the card: a screenshot must not identify the wallet.
+        b.textContent = toCheck.length > 1 ? `Check owner ${i + 1} of ${toCheck.length}` : "Check the main account";
+        b.setAttribute("aria-label", `${b.textContent}, address ending ${owner.slice(-4)}`);
+        b.title = `Address ending ${owner.slice(-4)}`;
         b.addEventListener("click", () => {
           input.value = owner;
           current = null;
           chosen = null;
-          ownerCheck = true;
+          ownerCheck = ownersOfSafe;
+          resetQuestion();
+          showError("");
           void run();
         });
         return b;
@@ -240,6 +268,7 @@ function init() {
 }
 
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
-const tail = (a: string) => (a.length > 8 ? a.slice(-4) : a);
+/** The last 4 characters of a long address; nothing of a short name or account number. */
+const tail = (a: string) => (a.length > 12 && !a.includes(".") ? a.slice(-4) : "");
 
 init();

@@ -160,13 +160,43 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
       title: "This one is answered by you, not an explorer.",
       body: [
         d.chain === "sui"
-          ? "A Sui address has the same shape as a private key, so this page never sends it anywhere."
+          ? "A Sui address has the same shape as a private key, so this page never sends it anywhere. If what you pasted is a private key (wallet tools print an Ethereum key the same way), clear it: no site needs it."
           : "Cardano explorers do not yet answer lookups made from a browser, so this page cannot look it up.",
         d.kind === "stake"
           ? "A stake key becomes public the first time it signs a delegation, a vote or a reward withdrawal, which most Cardano holders have done. It controls rewards and delegation, not the ADA at your payment addresses. Answer below."
           : "Its key becomes public the first time it sends anything. Answer below.",
       ],
       actions: [], source: "Nothing was looked up.",
+    };
+
+  // ---- a Cardano stake key: it signs for rewards and delegation and holds no ADA
+  if (d.kind === "stake" && answer)
+    return answer === "unsure"
+      ? {
+          tone: "info", flag: "Not sure yet", title: "Here is how to find out.",
+          body: ["Open your wallet's staking page. If it has ever delegated to a pool, voted or withdrawn rewards, the stake key is public."],
+          actions: [CALM], source,
+        }
+      : {
+          tone: "info",
+          flag: answer === "yes" ? "Public" : "Not public",
+          title: answer === "yes" ? "This stake key is public." : "This stake key has not been published.",
+          body: [
+            answer === "yes"
+              ? "Signing a delegation, vote or reward withdrawal put the stake key on-chain."
+              : "It has not signed a delegation, vote or reward withdrawal, so only its hash is on-chain.",
+            "A stake key controls rewards and delegation, not the ADA at your payment addresses (addr1...). Each payment address shows its own key once it sends.",
+            NOT_NAMED("Ed25519"),
+          ],
+          actions: [`Watch ${name}'s official channels. If a key upgrade is needed, your wallet will tell you how to move.`, CALM],
+          source,
+        };
+
+  // ---- nobody holds a key
+  if (obs?.keyless)
+    return {
+      tone: "info", flag: "No key", title: "Nobody holds a key for this address.",
+      body: obs.notes, actions: [], next: obs.next, source,
     };
 
   // ---- smart contract wallet
@@ -187,16 +217,18 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
   const curveLine = named
     ? "This is the curve Drake's warning is about. Most wallets that have ever sent a payment look like this, so you are in large company."
     : curve ? NOT_NAMED(curve) : "";
+  const utxo = ["btc", "ltc", "doge", "bch", "zec"].includes(d.chain);
 
   if (sent === true) {
     const emptyNow = obs?.holds === false;
     return {
-      tone: "bad",
+      // Red only for the curve Drake named, as on the by-design cards.
+      tone: named ? "bad" : "info",
       flag: emptyNow ? "Exposed, empty" : "Exposed",
       title: emptyNow ? "This address revealed its key, but it holds nothing now." : "This address has revealed its public key.",
       body: [
         d.chain === "evm"
-          ? "It has sent at least one transaction, and anyone can work out the public key from a transaction's signature. The same key is behind this address on every EVM chain."
+          ? "It has signed at least once (a transaction or an exchange action), and anyone can work out the public key from a signature. The same key is behind this address on every EVM chain."
           : "It has sent at least once, and that put its public key on the chain for anyone to read.",
         ...notes,
         ...(emptyNow ? ["An empty address is no risk while it stays empty. Your wallet probably moved the rest to a new change address when it spent."] : []),
@@ -204,51 +236,63 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
       ].filter(Boolean),
       actions: emptyNow
         ? ["Do not send coins to this address again. Use a new receiving address from your wallet.", "Check the addresses that do hold your coins: your wallet's coin or address list shows them.", CALM]
-        : [CALM, BIG, moveAdvice(d), SCAM],
+        : named
+          ? [CALM, BIG, moveAdvice(d), SCAM]
+          : [`Watch ${name}'s official channels. If a key upgrade is needed, your wallet will tell you how to move.`, CALM, SCAM],
+      next: obs?.next,
       source,
     };
   }
 
-  if (sent === false)
+  if (sent === false) {
+    const early = d.kind === "p2pkh" && d.chain !== "zec";
     return {
       tone: "ok",
       flag: "Not exposed",
-      title: obs?.unused
-        ? "This address has never been used, so its key is not on-chain."
-        : d.chain === "evm" ? "No sent transaction found on the chains we checked." : "No public key on-chain for this address.",
+      title: early
+        ? obs?.unused ? "No history found for this address." : "No spend found for this address."
+        : obs?.unused
+          ? "This address has never been used, so its key is not on-chain."
+          : d.chain === "evm" ? "No sent transaction found on the chains we checked." : "No public key on-chain for this address.",
       body: [
-        d.chain === "evm"
-          ? "No transaction from it was found, so no transaction has revealed its key."
-          : obs?.unused
-            ? "Nothing has been sent to or from it yet."
-            : d.kind === "p2pkh"
-              ? "It has received but never sent, so no spend from this address has shown its key."
-              : "It has received but never sent, so the chain only shows a hash of its public key.",
+        ...(d.chain === "evm"
+          ? []
+          : [obs?.unused
+              ? "Nothing has been sent to or from it yet."
+              : early
+                ? "It has received but never sent, so no spend from this address has shown its key."
+                : "It has received but never sent, so the chain only shows a hash of its public key."]),
         ...notes,
-        ...(d.kind === "p2pkh" && d.chain !== "zec" && !obs?.unused
-          ? ["One exception: coins mined or received in 2009 and 2010 often sit in a pay-to-public-key output, which shows the key itself and does not appear in an address lookup. If this key held coins that early, treat it as exposed."]
+        // Pay-to-public-key outputs show the key itself and never appear in an address lookup.
+        ...(early
+          ? [`One exception: coins mined or received ${d.chain === "btc" || d.chain === "bch" ? "in 2009 and 2010" : `in ${name}'s first years`} often sit in a pay-to-public-key output, which shows the key itself and does not appear in an address lookup. If this key held coins that early, treat it as exposed.`]
+          : []),
+        ...((d.chain === "btc" && ["p2pkh", "p2sh", "p2wpkh"].includes(d.kind)) || d.chain === "bch"
+          ? ["If this key held coins before November 2018 and you claimed a fork coin from it (Bitcoin SV, Bitcoin Gold, eCash or another), that claim revealed the key: treat it as exposed."]
           : []),
         "A key can still leak off-chain: by signing a message or permit with it, by sharing an extended public key (xpub) with an app, or by using the same key on another chain.",
       ],
       actions: [
-        ["btc", "ltc", "doge", "bch", "zec"].includes(d.chain)
+        utxo
           ? "Keep it that way: nothing to do now. When you do spend from it, spend its whole balance in one transaction, so any change goes to a new address and nothing stays behind at a revealed key."
-          : "Its key stays hidden until it sends something. An address that only ever receives keeps it that way.",
+          : "Its key stays hidden until it sends or signs something. An address that only ever receives keeps it that way.",
         "If your wallet spreads coins over many addresses, check each one that holds coins.",
         SCAM,
       ],
       source,
     };
+  }
 
   return {
     tone: "info",
     flag: "Not sure yet",
     ask: true,
-    title: obs ? "We could not finish the lookup." : "Here is how to find out.",
+    title: !obs ? "Here is how to find out." : obs.retry ? "We could not finish the lookup." : "Public data cannot settle this one.",
     body: obs
-      ? [...notes, "Nothing was stored. Try again in a minute, or answer one question below instead."]
+      ? [...notes, obs.retry ? "Nothing was stored. Try again in a minute, or answer the question below instead." : "Answer the question below instead."]
       : ["Open the address in your wallet or a block explorer and look for any transaction where it sent coins. One is enough to reveal the key."],
     actions: [CALM],
+    next: obs?.next,
     source,
   };
 }

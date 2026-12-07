@@ -176,7 +176,7 @@ export async function detect(raw: string): Promise<Detection> {
     return { ok: true, found: { chain: "near", kind: "named", address: s, label: "NEAR named account" } };
   if (/^[A-Za-z0-9_-]+::1220[0-9a-f]{64}$/.test(s))
     return { ok: true, found: { chain: "canton", kind: "party", address: s, label: "Canton Network party ID" } };
-  if (/^-?\d+:[0-9a-fA-F]{64}$/.test(s))
+  if (/^(0|-1):[0-9a-fA-F]{64}$/.test(s))
     return { ok: true, found: { chain: "ton", kind: "raw", address: s.toLowerCase(), label: "TON raw address" } };
   if (tonFriendly(s))
     return { ok: true, found: { chain: "ton", kind: "user-friendly", address: s, label: "TON address" } };
@@ -235,6 +235,16 @@ async function secretIn(s: string): Promise<Secret | null> {
   }
   if (B58.test(s) && s.length >= 86 && s.length <= 90 && base58Decode(s)?.length === 64)
     return "private-key"; // a Solana keypair
+  // A Solana keypair file (or any raw key) as a JSON list of 32 or 64 bytes.
+  const bytes = /^\[\s*\d{1,3}(\s*,\s*\d{1,3})*\s*\]$/.test(s) ? (JSON.parse(s) as number[]) : null;
+  if (bytes && (bytes.length === 32 || bytes.length === 64) && bytes.every((b) => b <= 255)) return "private-key";
+  // An XRP Ledger secret: s... in the XRP alphabet with a valid checksum (sEd... for Ed25519).
+  if (/^s[1-9A-HJ-NP-Za-km-z]{24,34}$/.test(s) && (await base58check(s, XRP_ALPHABET))) return "private-key";
+  // A Stellar secret seed: S followed by 55 base32 characters.
+  if (/^S[A-Z2-7]{55}$/.test(s)) return "private-key";
+  // NEAR's key format: "ed25519:" or "secp256k1:" with a 64-byte secret (a 32-byte public key falls through).
+  const near = /^(ed25519|secp256k1):([1-9A-HJ-NP-Za-km-z]+)$/.exec(s);
+  if (near && (base58Decode(near[2])?.length ?? 0) >= 64) return "private-key";
   return null;
 }
 

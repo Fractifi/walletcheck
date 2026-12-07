@@ -28,6 +28,12 @@ export interface Observation {
   source: string;
   /** The curve the account was seen to use, where the chain allows more than one. */
   curve?: string;
+  /** A lookup failed part-way: asking again may settle it. */
+  retry?: boolean;
+  /** Nobody holds a key for this address (a burn, system or pool account). */
+  keyless?: boolean;
+  /** Addresses whose keys control this one, to check next. */
+  next?: string[];
 }
 
 export type Mode = "lookup" | "by-design" | "question" | "special";
@@ -128,7 +134,7 @@ export async function lookup(d: Detected): Promise<Observation> {
     }
   } catch (e) {
     const why = e instanceof LookupError ? e.message : "the lookup failed";
-    return { sent: null, notes: [`The explorer could not answer: ${why}.`], source: "Nothing was stored." };
+    return { sent: null, retry: true, notes: [`The explorer could not answer: ${why}.`], source: "Nothing was stored." };
   }
 }
 
@@ -179,13 +185,18 @@ async function esplora(d: Detected, base: string, hrp: "bc" | "ltc"): Promise<Ob
   const fork = await forkSide;
   const hosts = legacy ? [host, "api.haskoin.com"] : [host];
   if (spent > 0) return { sent: true, holds: bal > 0, unused: false, notes, source: seen(hosts) };
+  if (fork === true && d.kind === "p2sh") {
+    // A wrapped SegWit (3...) output spends on Bitcoin Cash with its script alone, without the key.
+    notes.push("Its Bitcoin Cash side has been spent. For a wrapped SegWit address that does not always reveal the key, so we cannot tell.");
+    return { sent: null, holds: bal > 0, notes, source: seen(hosts) };
+  }
   if (fork === true) {
     notes.push("Its Bitcoin Cash side has been spent, and that revealed the key on Bitcoin too.");
     return { sent: true, holds: bal > 0, unused: false, notes, source: seen(hosts) };
   }
   if (fork === null) {
-    notes.push("Bitcoin Cash coins at the same key could not be checked (api.haskoin.com did not answer), so we cannot tell yet. Try again in a minute.");
-    return { sent: null, holds: bal > 0, notes, source: seen(hosts) };
+    notes.push("Bitcoin Cash coins at the same key could not be checked (api.haskoin.com did not answer), so we cannot tell yet.");
+    return { sent: null, retry: true, holds: bal > 0, notes, source: seen(hosts) };
   }
   return { sent: false, holds: bal > 0, unused: txs === 0, notes, source: seen(hosts) };
 }
@@ -222,7 +233,8 @@ async function legacyOfBch(a: string): Promise<string | null> {
 
 async function haskoinBch(d: Detected): Promise<Observation> {
   const legacy = await legacyOfBch(d.address);
-  const btcSide = legacy ? haskoin("btc", legacy).then(spentAt, () => null) : Promise.resolve(null);
+  // No legacy form (a 32-byte script hash) means no Bitcoin side to check, not a failed check.
+  const btcSide = legacy ? haskoin("btc", legacy).then(spentAt, () => null) : Promise.resolve(false);
   const b = await haskoin("bch", d.address);
   const notes = ["Coins that sat at a key before the August 2017 split exist on both Bitcoin and Bitcoin Cash. A spend on either chain revealed the key for both."];
   const source = seen(["api.haskoin.com"]);
@@ -234,8 +246,8 @@ async function haskoinBch(d: Detected): Promise<Observation> {
     return { sent: true, holds, notes, source };
   }
   if (other === null) {
-    notes.push("The Bitcoin side of the same key could not be checked, so we cannot tell yet. Try again in a minute.");
-    return { sent: null, holds, notes, source };
+    notes.push("The Bitcoin side of the same key could not be checked, so we cannot tell yet.");
+    return { sent: null, retry: true, holds, notes, source };
   }
   return { sent: false, holds, unused: b.txs === 0, notes, source };
 }
@@ -253,13 +265,14 @@ async function zelcoreZec(a: string): Promise<Observation> {
 
 interface RpcReply { id: number; result?: string; error?: { message?: string } }
 
-const HEX = /^0x[0-9a-f]*$/i;
+const HEX = /^0x[0-9a-f]+$/i;
+const CODE = /^0x[0-9a-f]*$/i;
 /** EIP-7702: an account that delegates to code keeps its own key; its code is 0xef0100 + a 20-byte address. */
 const isDelegation = (code: string) => code.startsWith("0xef0100") && code.length === 2 + 46;
 
 async function evm(addr: string): Promise<Observation> {
   if (BURN.has(addr))
-    return { sent: false, notes: ["This is a burn address: nobody has its key, so there is nothing to protect."], source: "No lookup needed." };
+    return { sent: false, keyless: true, notes: ["This is a burn address: nobody has its key, so there is nothing to protect."], source: "No lookup needed." };
   const calls = (a: string) => [
     { jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] },
     { jsonrpc: "2.0", id: 2, method: "eth_getTransactionCount", params: [a, "latest"] },
@@ -271,11 +284,11 @@ async function evm(addr: string): Promise<Observation> {
       try {
         const r = (await postJson(`https://${c.host}`, calls(addr))) as RpcReply[];
         // A chain counts only if all three answers are there: a missing nonce is not a zero nonce.
-        const get = (id: number) => {
+        const get = (id: number, shape = HEX) => {
           const v = Array.isArray(r) ? r.find((x) => x.id === id)?.result : undefined;
-          return typeof v === "string" && HEX.test(v) ? v : null;
+          return typeof v === "string" && shape.test(v) ? v : null;
         };
-        const [id, nonce, code] = [get(1), get(2), get(3)];
+        const [id, nonce, code] = [get(1), get(2), get(3, CODE)];
         if (id === null || nonce === null || code === null || parseInt(id, 16) !== c.id) return { c, ok: false as const };
         return { c, ok: true as const, nonce: parseInt(nonce, 16), code: code.toLowerCase() };
       } catch {
@@ -289,7 +302,10 @@ async function evm(addr: string): Promise<Observation> {
   const core = await hyperCore;
   const hosts = ["publicnode.com", "api.hyperliquid.xyz"];
   const notes: string[] = [];
-  if (core === "agent") notes.push("On Hyperliquid this is an API wallet: it trades for a main account but holds no funds. Check the main account's address too.");
+  if (core.role === "keyless") {
+    notes.push("On Hyperliquid this is a vault or sub-account. It has no key of its own: the key of the account that runs it controls the funds. Check that address.");
+    return { sent: false, keyless: true, next: core.master ? [core.master] : undefined, notes, source: seen(hosts) };
+  }
 
   // Code decides whether this is a contract, not the nonce: contracts start at nonce 1 (EIP-161).
   const contract = ok.find((r) => r.code !== "0x" && !isDelegation(r.code));
@@ -305,17 +321,22 @@ async function evm(addr: string): Promise<Observation> {
   const delegated = ok.some((r) => isDelegation(r.code));
   const sentOn = ok.filter((r) => r.nonce > 0).map((r) => r.c.name);
   if (delegated) notes.push("This account delegates to a smart account (EIP-7702). Setting that up meant signing with its key, so the key is public.");
-  if (core === "signed") notes.push("It has signed actions on Hyperliquid's exchange (trades, transfers or withdrawals), and every one carries its signature.");
+  if (core.role === "signed") notes.push("It has signed actions on Hyperliquid's exchange (trades, transfers or withdrawals), and every one carries its signature.");
   if (sentOn.length) notes.push(`Sent at least one transaction on ${sentOn.join(", ")}.`);
-  if (sentOn.length || delegated || core === "signed") return { sent: true, notes, source: seen(hosts) };
+  if (sentOn.length || delegated || core.role === "signed") return { sent: true, notes, source: seen(hosts) };
 
-  const unchecked = [...failed, ...(core === "unknown" ? ["Hyperliquid's exchange"] : [])];
+  if (core.role === "agent") {
+    // An API wallet signs every order with its own key, but nothing public counts its orders.
+    notes.push("On Hyperliquid this is an API wallet. It signs every order it places with its own key, so if it has traded, its key is public. It holds no funds: check the main account's address too.");
+    return { sent: null, next: core.master ? [core.master] : undefined, notes, source: seen(hosts) };
+  }
+  const unchecked = [...failed, ...(core.role === "unknown" ? ["Hyperliquid's exchange"] : [])];
   if (unchecked.length) {
-    notes.push(`Nothing sent on the ${ok.length} chains that answered, but ${listOf(unchecked)} did not answer, so we cannot tell yet. Try again in a minute.`);
-    return { sent: null, notes, source: seen(hosts) };
+    notes.push(`Nothing sent on the ${ok.length} chains that answered, but ${listOf(unchecked)} did not answer, so we cannot tell yet.`);
+    return { sent: null, retry: true, notes, source: seen(hosts) };
   }
   notes.push(
-    `No transaction sent from it on the ${ok.length} chains we checked (${ok.map((r) => r.c.name).join(", ")}), and no actions on Hyperliquid's exchange. Signing a token permit, a marketplace listing or a gasless transfer can still reveal the key without a transaction of your own; this check cannot see those.`,
+    `No transaction from it on the ${ok.length} chains we checked (${ok.map((r) => r.c.name).join(", ")}), and no actions on Hyperliquid's exchange. A transaction on any other EVM chain (X Layer, zkSync, Scroll, Mantle and others) reveals the same key: if you have used it there, treat it as exposed.`,
   );
   return { sent: false, notes, source: seen(hosts) };
 }
@@ -327,17 +348,22 @@ const listOf = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -
  * kept in the public block data. Its role and nRequestsUsed are the only signals: received
  * tokens make an address a "user" and give it trading volume without any signature of its own.
  */
-async function hyperliquid(addr: string): Promise<"signed" | "none" | "agent" | "unknown"> {
+interface HyperCore { role: "signed" | "none" | "agent" | "keyless" | "unknown"; master?: string }
+
+async function hyperliquid(addr: string): Promise<HyperCore> {
   const info = "https://api.hyperliquid.xyz/info";
   try {
-    const role = ((await postJson(info, { type: "userRole", user: addr })) as { role?: string }).role;
-    if (role === "agent") return "agent";
-    if (role === "missing" || role === "vault" || role === "subAccount") return "none";
-    if (role !== "user") return "unknown";
+    const r = (await postJson(info, { type: "userRole", user: addr })) as { role?: string; data?: { user?: unknown; master?: unknown } };
+    const m = r.data?.master ?? r.data?.user;
+    const master = typeof m === "string" && /^0x[0-9a-fA-F]{40}$/.test(m) ? m : undefined;
+    if (r.role === "agent") return { role: "agent", master };
+    if (r.role === "vault" || r.role === "subAccount") return { role: "keyless", master };
+    if (r.role === "missing") return { role: "none" };
+    if (r.role !== "user") return { role: "unknown" };
     const used = ((await postJson(info, { type: "userRateLimit", user: addr })) as { nRequestsUsed?: number }).nRequestsUsed;
-    return typeof used !== "number" ? "unknown" : used > 0 ? "signed" : "none";
+    return { role: typeof used !== "number" ? "unknown" : used > 0 ? "signed" : "none" };
   } catch {
-    return "unknown";
+    return { role: "unknown" };
   }
 }
 
@@ -377,15 +403,16 @@ async function xrpl(a: string): Promise<Observation> {
   const res = info.result;
   if (res.error === "actMalformed") throw new LookupError("xrplcluster.com says the address is malformed");
   if (res.account_data?.AMMID || res.account_data?.VaultID)
-    return { sent: false, notes: ["This is an AMM or vault account. It has no key, so there is nothing to protect."], source: seen(["xrplcluster.com"]) };
+    return { sent: false, keyless: true, notes: ["This is an AMM or vault account. It has no key, so there is nothing to protect."], source: seen(["xrplcluster.com"]) };
   const S = res.account_data?.Sequence;
   if (S === 1) return { sent: false, notes: [], source: seen(["xrplcluster.com"]) };
 
   const txr = (await postJson(url, {
     method: "account_tx",
     params: [{ account: a, ledger_index_min: -1, ledger_index_max: -1, forward: true, limit: 20, api_version: 2 }],
-  })) as { result: { ledger_index_min?: number; transactions?: XrplTx[] } };
-  const txs = txr.result.transactions ?? [];
+  })) as { result: { error?: string; ledger_index_min?: number; transactions?: XrplTx[] } };
+  if (txr.result.error || !Array.isArray(txr.result.transactions)) throw new LookupError("xrplcluster.com could not list the account's history");
+  const txs = txr.result.transactions;
   const own = txs.find((t) => t.tx_json?.Account === a);
   const notes: string[] = [];
   const ed = !!own?.tx_json?.SigningPubKey?.toUpperCase().startsWith("ED");
@@ -393,6 +420,7 @@ async function xrpl(a: string): Promise<Observation> {
   const curve = ed ? "Ed25519" : undefined;
   if (res.error === "actNotFound") {
     if (!own && txs.length >= 20) throw new LookupError("xrplcluster.com has more history than we read");
+    if (!own && (txr.result.ledger_index_min ?? Infinity) > 32570) throw new LookupError("xrplcluster.com could not show full history");
     return { sent: !!own, unused: !own, notes, source: seen(["xrplcluster.com"]), curve };
   }
 
@@ -430,7 +458,7 @@ async function hedera(a: string): Promise<Observation> {
   const t = r.key?._type;
   if (!r.key)
     return /^0x0{24}/.test(r.evm_address ?? "")
-      ? { sent: false, notes: ["This is a system account with no key, so there is nothing to protect."], source: seen(["mainnet-public.mirrornode.hedera.com"]) }
+      ? { sent: false, keyless: true, notes: ["This is a system account with no key, so there is nothing to protect."], source: seen(["mainnet-public.mirrornode.hedera.com"]) }
       : { sent: false, notes: ["This account has no key yet (a hollow account). Its first transaction will publish it."], source: seen(["mainnet-public.mirrornode.hedera.com"]) };
   const kind = t === "ECDSA_SECP256K1" ? "a secp256k1 key, the curve Drake named" : t === "ED25519" ? "an Ed25519 key" : "a key list";
   const curve = t === "ECDSA_SECP256K1" ? "secp256k1" : t === "ED25519" ? "Ed25519" : undefined;

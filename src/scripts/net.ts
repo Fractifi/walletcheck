@@ -23,7 +23,8 @@ async function call(url: string, init: RequestInit): Promise<unknown> {
     return await res.json();
   } catch (e) {
     if (e instanceof LookupError) throw e;
-    throw new LookupError(`${new URL(url).host} did not answer (${(e as Error).name})`);
+    const why = (e as Error).name === "AbortError" ? "took too long to answer" : "could not be reached";
+    throw new LookupError(`${new URL(url).host} ${why}`);
   } finally {
     clearTimeout(timer);
   }
