@@ -66,8 +66,16 @@
 .page.kc-top .page-head { gap: 12px; }
 @media (max-width: 809.98px) {
   .page.kc-top { margin-top: calc(20px - var(--section-gap)); }
-  .page.kc-top .page-col { gap: 20px; }
+  .page.kc-top .page-col { gap: 16px; }
+  .page.kc-top .page-head { gap: 10px; }
+  /* Phones: the Check button stays on the first screen. */
+  .page.kc-top .page-head .tag { display: none; }
+  .form-card.kc { padding-top: 16px; gap: 20px; }
   .page.kc-top .h1 { font-size: clamp(2rem, 1.4rem + 3vw, 2.5rem); }
   .kc-why, .page.kc-top .lede { font-size: 1rem; }
   .page.kc-top .lede { max-width: none; }
+}
+@media (max-width: 380px) {
+  .page.kc-top .h1 { font-size: 1.875rem; }
+  .kc-why, .page.kc-top .lede { font-size: 0.9375rem; line-height: 1.4; }
 }
