@@ -31,22 +31,25 @@ const CALM =
 const BIG =
   "If you hold more than $10M, or hold coins for other people, plan to move to fresh addresses within weeks (Drake suggests 8 to 12), and from then on use a new address every time you spend, so no key that guards a balance is public.";
 const SCAM = "Nobody needs your recovery phrase to protect your coins. Any site, message, letter or person asking for it is stealing. Type it only into your own wallet app, and only to restore it.";
-// One share text for every outcome: a post never says whose key is exposed, or which address.
 /**
  * The opt-in share that carries the poster's address (after the #, so it never reaches a server).
  * The address is in the post anyway, so the text may say what anyone can check from it.
  */
 export function shareAddrText(v: Verdict): string {
-  const line = v.flag.startsWith("Exposed")
+  // An answered card rests on the poster's word, not on a lookup: say nothing about the result.
+  const line = v.title.startsWith("From your answer")
+    ? "I checked whether my wallet's public key is already on-chain."
+    : v.flag.startsWith("Exposed")
     ? "My address has an exposed public key, like most wallets that have ever sent a payment."
     : v.flag === "Not exposed"
-      ? "My address has not revealed its public key yet."
+      ? "No transaction from my address has shown its public key so far."
       : v.flag === "Public by design"
         ? "My address shows its public key by design."
         : "I checked whether my wallet's public key is already on-chain.";
   return `${line} See mine, or check yours:`;
 }
 
+// The default share: one text for every outcome, so a post never says whose key is exposed, or which address.
 export const SHARE_TEXT = "I checked whether my wallet's public key is already on-chain. Free, runs in your browser, never asks for a recovery phrase, and Greywick Digital never sees your address. Check yours:";
 
 const CURVE: Partial<Record<Detected["chain"], string>> = {
