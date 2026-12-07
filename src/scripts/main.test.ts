@@ -58,12 +58,15 @@ test("switching chain while a lookup runs gives the button back, and the stale r
   await tick();
   assert.equal(go.disabled, true);
   const bch = byId["kc-alt"].children.find((c: any) => typeof c === "object" && c.dataset.chain === "bch");
-  bch.fire("click");
-  assert.equal(status.textContent, "", "the previous chain's verdict leaves the live region");
-  release();
+  try {
+    bch.fire("click");
+    assert.equal(status.textContent, "", "the previous chain's verdict leaves the live region");
+  } finally {
+    release();
+    hold = Promise.resolve();
+  }
   await tick();
   await tick();
-  hold = Promise.resolve();
   assert.equal(go.disabled, false);
   assert.equal(go.textContent, "Check address");
   assert.equal(byId["kc-result"].hidden, true);
@@ -112,10 +115,13 @@ test("answering for a Hyperliquid API wallet keeps its main account and gives AP
   assert.ok(byId["kc-do"].children.some((li: any) => /revoke it/.test(li.textContent)));
   byId["kc-manual"].fire("click", { target: radio("unsure") });
   await tick();
-  assert.ok(byId["kc-body"].children.some((p: any) => /trade history/.test(p.textContent)));
+  assert.ok(byId["kc-body"].children.some((p: any) => /bot, script or app/.test(p.textContent)));
 });
 
 test("a new address forgets the API wallet: answering for it gives that address's own card", async () => {
+  await paste("0x1111111111111111111111111111111111111111");
+  await check();
+  assert.match(legend.textContent, /API wallet/);
   await paste("0x" + "ab".repeat(32));
   byId["kc-manual"].fire("click", { target: radio("yes") });
   await tick();
@@ -130,4 +136,23 @@ test("a sub-account's button names the account that runs it", async () => {
   hlRole = "agent";
   assert.equal(byId["kc-title"].textContent, "Another account's key controls this one.");
   assert.deepEqual(buttons(), ["Check the account that runs it"]);
+});
+
+test("checking the main account forgets the API wallet, even when the answer comes before the lookup", async () => {
+  await paste("0x1111111111111111111111111111111111111111");
+  await check();
+  let release!: () => void;
+  hold = new Promise((r) => (release = r));
+  try {
+    byId["kc-next"].children[0].fire("click");
+    await tick();
+    byId["kc-manual"].fire("click", { target: radio("yes") });
+    await tick();
+  } finally {
+    release();
+    hold = Promise.resolve();
+  }
+  await tick();
+  assert.equal(byId["kc-title"].textContent, "From your answer: this address has revealed its public key.");
+  assert.deepEqual(buttons(), []);
 });

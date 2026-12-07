@@ -331,17 +331,19 @@ async function evm(addr: string): Promise<Observation> {
   if (sentOn.length) notes.push(`Sent at least one transaction on ${sentOn.join(", ")}.`);
   if (sentOn.length || delegated || core.role === "signed") return { sent: true, notes, source: seen(hosts) };
 
+  const unchecked = [...failed, ...(core.role === "unknown" ? ["Hyperliquid's exchange"] : [])];
+  const gap = `Nothing sent on the ${ok.length} chains that answered, but ${listOf(unchecked)} did not answer, so we cannot tell yet.`;
   if (core.role === "agent") {
     // An API wallet signs every order with its own key, but nothing public counts its orders.
     notes.push("On Hyperliquid this is an API wallet. It signs every order it places with its own key, so if it has traded, its key is public. It holds no funds: check the main account's address too.");
+    if (unchecked.length) notes.push(gap);
     return {
-      sent: null, apiWallet: true, next: core.master ? [core.master] : undefined, notes, source: seen(hosts),
+      sent: null, apiWallet: true, retry: unchecked.length ? true : undefined, next: core.master ? [core.master] : undefined, notes, source: seen(hosts),
       question: "Without asking any explorer: has this API wallet ever placed an order or signed any other action on Hyperliquid?",
     };
   }
-  const unchecked = [...failed, ...(core.role === "unknown" ? ["Hyperliquid's exchange"] : [])];
   if (unchecked.length) {
-    notes.push(`Nothing sent on the ${ok.length} chains that answered, but ${listOf(unchecked)} did not answer, so we cannot tell yet.`);
+    notes.push(gap);
     return { sent: null, retry: true, notes, source: seen(hosts) };
   }
   notes.push(
@@ -364,7 +366,8 @@ async function hyperliquid(addr: string): Promise<HyperCore> {
   try {
     const r = (await postJson(info, { type: "userRole", user: addr })) as { role?: string; data?: { user?: unknown; master?: unknown } };
     const m = r.data?.master ?? r.data?.user;
-    const master = typeof m === "string" && /^0x[0-9a-fA-F]{40}$/.test(m) ? m : undefined;
+    // Lowercase, like Safe owners: an address the page produced must never fail its own checksum check.
+    const master = typeof m === "string" && /^0x[0-9a-fA-F]{40}$/.test(m) ? m.toLowerCase() : undefined;
     if (r.role === "agent") return { role: "agent", master };
     if (r.role === "vault" || r.role === "subAccount") return { role: "keyless", master };
     if (r.role === "missing") return { role: "none" };

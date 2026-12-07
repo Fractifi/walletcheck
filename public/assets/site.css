@@ -92,7 +92,17 @@
   .sec > .wrap > :not(.head) { grid-column: 2; }
   .sec > .wrap .h2 { font-size: var(--fs-h3); }
   .sec#coverage > .wrap { display: block; }
-  .sec#coverage > .wrap > .head { margin-bottom: var(--block-gap); }
+  .sec#coverage > .wrap > .head { margin-bottom: var(--block-gap); max-width: 640px; }
   .sec .kc-prose { max-width: 680px; }
   .sec { padding-top: 32px; padding-bottom: 32px; }
+}
+
+/* The smallest phones (about 550px of page under the browser's bars): one lede sentence and a
+   smaller title, so the Check button still shows. Pasting an address brings the privacy line
+   back under the field ("We never see the address"). */
+@media (max-width: 380px) and (max-height: 700px) {
+  .page.kc-top .h1 { font-size: 1.625rem; }
+  .kc-lede-2 { display: none; }
+  .form-card.kc { padding-top: 12px; gap: 14px; }
+  .form-card.kc .hint { font-size: 0.8125rem; line-height: 1.35; }
 }
