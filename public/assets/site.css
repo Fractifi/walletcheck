@@ -1,0 +1,44 @@
+/* Site layer on top of greywick.css (the Greywick Digital kit, copied from greywick-site). Only what the kit has no part for. */
+.nw { white-space: nowrap; }
+.as-main { overflow: clip; }
+.skip-link { position: absolute; left: 16px; top: -64px; z-index: 100; padding: 10px 16px; border-radius: var(--r-field);
+  background: var(--text); color: var(--bg); font: 500 var(--fs-small)/1.2 var(--font-ui); text-decoration: none; }
+.skip-link:focus { top: 16px; }
+
+.foot-notes { max-width: var(--page-max); margin: 48px auto 0; padding: 0 var(--foot-inset); display: flex; flex-direction: column; gap: 8px; }
+.foot-notes p { margin: 0; max-width: 760px; font-size: var(--fs-small); line-height: var(--lh-body); letter-spacing: var(--ls-body); color: var(--text-3); }
+/* ---- The wallet check. The form card is the kit's; these are the parts it has no piece for. */
+.kc { max-width: 760px; width: 100%; }
+.kc .input { font-size: 15px; }
+.kc-detect { display: flex; flex-direction: column; gap: 6px; }
+.kc-detect[hidden], .kc-result[hidden], .kc-manual[hidden], .kc-note[hidden], .kc-alt[hidden] { display: none; }
+.kc-line { margin: 0; font-size: var(--fs-small); line-height: var(--lh-body); color: var(--text-2); overflow-wrap: anywhere; }
+.kc-line .micro { margin-right: 6px; }
+.kc-note { color: var(--accent-gold); }
+.kc-who { color: var(--text-3); }
+.kc-alt { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: var(--fs-small); color: var(--text-3); }
+.kc-alt button { padding: 4px 10px; border: 0; border-radius: var(--r-btn); background: var(--surface-2); color: var(--text-2); font: inherit; cursor: pointer; }
+.kc-alt button[aria-pressed="true"] { background: var(--btn-primary); color: var(--text-on-light); }
+.kc-result { display: flex; flex-direction: column; gap: 14px; width: 100%; padding: 20px 20px 16px; border-radius: var(--r-mock); background: var(--mock); box-shadow: inset 0 0 0 1px var(--mock-line); }
+.kc-result:focus { outline: none; }
+.kc-res-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.kc-res-head .micro { overflow-wrap: anywhere; }
+.kc-result .flag { margin-left: 0; }
+.kc-body { display: flex; flex-direction: column; gap: 10px; }
+.kc-body p, .kc-prose p { margin: 0; font-size: var(--fs-small); line-height: var(--lh-body); color: var(--text-2); }
+.kc-do { display: flex; flex-direction: column; gap: 6px; color: var(--text-2); }
+.kc-src { color: var(--text-3); }
+.kc-next { display: flex; flex-wrap: wrap; gap: 8px; }
+.kc-next[hidden] { display: none; }
+.kc-share { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding-top: 6px; border-top: 1px solid var(--mock-line); }
+.kc-share .btn-link { margin-left: auto; font-size: var(--fs-small); }
+.kc-prose { display: flex; flex-direction: column; gap: 14px; max-width: var(--article-col); }
+.kc-list { display: flex; flex-direction: column; gap: 10px; color: var(--text-2); }
+.kc-prose blockquote { margin: 0; padding-left: 16px; border-left: 2px solid var(--line); font-size: var(--fs-small); line-height: var(--lh-body); color: var(--text); }
+.kc-prose cite { font-style: normal; color: var(--text-3); }
+
+/* The bar: the brand on the left, one link back to greywick.digital on the right. */
+.wc-nav .nav-in { display: flex; align-items: center; justify-content: space-between; }
+.wc-foot { padding: 48px max(var(--gutter), env(safe-area-inset-left, 0px)) 56px; border-top: 1px solid var(--line-nav); }
+.wc-foot .foot-notes { margin-top: 0; padding: 0; }
+.wc-foot .brand { margin-bottom: 8px; }

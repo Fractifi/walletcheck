@@ -1,0 +1,51 @@
+// Post-build checks on dist/: the things a browser hides and the privacy promise depends on.
+//   npm run check   (builds first)
+// Exit 1 on any failure.
+import { readFileSync, existsSync } from "node:fs";
+
+const fails = [];
+const bad = (m) => fails.push(m);
+const html = readFileSync(new URL("../dist/index.html", import.meta.url), "utf8");
+const visible = html
+  .replace(/<!--[\s\S]*?-->/g, " ")
+  .replace(/<script[\s\S]*?<\/script>/g, " ")
+  .replace(/<style[\s\S]*?<\/style>/g, " ")
+  .replace(/<[^>]+>/g, " ");
+
+// One h1, a title, a description Google will not cut, an absolute canonical.
+const h1 = [...html.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").trim());
+if (h1.length !== 1) bad(`expected 1 <h1>, found ${h1.length}`);
+const desc = /<meta name="description" content="([^"]*)"/.exec(html)?.[1] ?? "";
+if (!desc || desc.length > 165) bad(`meta description missing or ${desc.length} chars (Google cuts near 160)`);
+if (!/<link rel="canonical" href="https:\/\/walletcheck\.greywick\.digital\/"/.test(html)) bad("canonical is not https://walletcheck.greywick.digital/");
+
+// The share card: its alt is its text and has to carry the h1; platforms want 1200x630.
+const alt = /<meta property="og:image:alt" content="([^"]*)"/.exec(html)?.[1] ?? "";
+if (h1[0] && !alt.toLowerCase().includes(h1[0].replace(/[.?]$/, "").toLowerCase())) bad(`og:image:alt does not carry the h1\n  h1:  ${h1[0]}\n  alt: ${alt}`);
+const png = readFileSync(new URL("../public/assets/og.png", import.meta.url));
+if (png.readUInt32BE(16) !== 1200 || png.readUInt32BE(20) !== 630) bad("public/assets/og.png must be 1200x630");
+
+// No em dashes in visible copy (Greywick Digital voice rules).
+if (visible.includes("—")) bad("em dash in visible copy: use a comma, colon or parentheses");
+
+// The privacy promise: no tracker, no third-party script, no inline script the CSP would block.
+for (const needle of ["googletagmanager", "google-analytics.com", "gtag(", "reb2b", "plausible.io", "posthog", "cdn.segment.com", "hotjar"])
+  if (html.toLowerCase().includes(needle)) bad(`tracker string in the page: ${needle}`);
+for (const m of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
+  const attrs = m[1];
+  const src = /\ssrc="([^"]+)"/.exec(attrs)?.[1];
+  if (src && !src.startsWith("/")) bad(`script from another site: ${src}`);
+  if (!src && !/type="application\/ld\+json"/.test(attrs) && m[2].trim()) bad(`inline script (blocked by script-src 'self'): ${m[2].trim().slice(0, 60)}`);
+}
+for (const m of html.matchAll(/<link[^>]+href="(https?:[^"]+)"/g))
+  if (!m[1].startsWith("https://walletcheck.greywick.digital/")) bad(`link to another site's resource: ${m[1]}`);
+
+// Every local asset the page references exists.
+for (const m of html.matchAll(/(?:href|src)="(\/(?:assets|_astro)\/[^"?]+)/g)) {
+  const p = m[1].startsWith("/_astro/") ? new URL(`../dist${m[1]}`, import.meta.url) : new URL(`../public${m[1]}`, import.meta.url);
+  if (!existsSync(p)) bad(`references ${m[1]}, which does not exist`);
+}
+
+for (const f of fails) console.log(`FAIL  ${f}`);
+console.log(fails.length ? `\n${fails.length} failure(s).` : "All checks passed.");
+process.exit(fails.length ? 1 : 0);

@@ -1,0 +1,228 @@
+// Turns what we know about an address into the words the visitor reads. No network here.
+// The advice follows Justin Drake's posts of 3 and 6 December 2026 and the Ethereum
+// Foundation's BN254 warning of 6 December: under $10M in assets, no action is currently
+// required; large holders and anyone holding for others should stop exposing keys and plan
+// a move within weeks (Drake: 8 to 12). Do not panic, do not rush.
+import type { Detected, Secret } from "./detect.ts";
+import { CHAIN_NAMES, modeFor, type Observation } from "./checks.ts";
+
+export type Answer = "yes" | "no" | "unsure";
+export type Tone = "ok" | "bad" | "info";
+
+export interface Verdict {
+  tone: Tone;
+  flag: string;
+  title: string;
+  body: string[];
+  actions: string[];
+  /** Addresses the visitor should check next (a smart contract wallet's owners). */
+  next?: string[];
+  /** Open the one-question fallback with this verdict. */
+  ask?: boolean;
+  source?: string;
+  /** Text for "Share on X". Never carries the address. */
+  share?: string;
+}
+
+const CALM =
+  "Justin Drake, who raised the alarm, says that if you hold less than $10M in assets, no action is currently required. Do not panic, do not rush, and do not fall for scams.";
+const BIG =
+  "If you hold more than $10M, or hold coins for other people, plan to move to fresh addresses within weeks (Drake suggests 8 to 12), and from then on use a new address every time you spend, so no key that guards a balance is public.";
+const SCAM = "Nobody needs your recovery phrase to protect your coins. Any site, app, letter or person asking for it is stealing.";
+const SHARE_DEFAULT = "Is your crypto public key already on-chain? This free check runs in your browser and never sees your address.";
+
+const CURVE: Partial<Record<Detected["chain"], string>> = {
+  btc: "secp256k1", ltc: "secp256k1", doge: "secp256k1", bch: "secp256k1", zec: "secp256k1",
+  evm: "secp256k1", tron: "secp256k1", xrp: "secp256k1", "cro-pos": "secp256k1", "avax-xp": "secp256k1",
+  sol: "Ed25519", xlm: "Ed25519", near: "Ed25519", ton: "Ed25519", ada: "Ed25519", sui: "Ed25519",
+  tao: "sr25519", xmr: "Ed25519",
+};
+
+const NOT_NAMED = (curve: string) =>
+  `Drake named secp256k1 (the curve behind Bitcoin and Ethereum signatures) and the pairing curves BN254 and BLS12-381. ${curve} was not named. Whether a better attack on one elliptic curve carries over to another is not known, because nobody has published the attack.`;
+
+function moveAdvice(d: Detected): string {
+  switch (d.chain) {
+    case "btc":
+      return "When you next move these coins, send them to a new native SegWit address (bc1q) in your own wallet, not a Taproot one (bc1p), and do not reuse this address. A bc1q address keeps its key hidden until it spends.";
+    case "ltc":
+      return "When you next move these coins, send them to a new ltc1q address in your own wallet and do not reuse this one.";
+    case "doge":
+    case "bch":
+    case "zec":
+      return "When you next move these coins, send them to a new address in your own wallet and do not reuse this one.";
+    default:
+      return "On this chain an account keeps one key for life, and it is public once the account has sent anything. Large holders can move to a new account that has never sent anything and only receive there until wallets offer signatures that resist this attack.";
+  }
+}
+
+export function secretVerdict(kind: Secret): Verdict {
+  const what = kind === "seed" ? "a recovery phrase" : kind === "extended-key" ? "an extended public key (xpub)" : "a private key";
+  if (kind === "extended-key")
+    return {
+      tone: "bad", flag: "Not an address", title: `That looks like ${what}.`,
+      body: ["An xpub contains the public keys of every address in that wallet. It is not needed for this check, and it did not leave this page."],
+      actions: ["Paste one receiving address from that wallet instead.", "Treat the xpub as private: anyone who has it can see every address and payment in that wallet, and every public key."],
+    };
+  return {
+    tone: "bad", flag: "Not an address", title: `That looks like ${what}.`,
+    body: [
+      "Anyone who has it can take your coins. No check, airdrop, migration or support desk ever needs it.",
+      "It did not leave this page: the check sends nothing that is not an address, and the field has been cleared.",
+    ],
+    actions: ["If anyone else could have seen it, move your coins to a new wallet with a new recovery phrase now.", "Then paste one of your receiving addresses here instead.", SCAM],
+  };
+}
+
+export function verdictFor(d: Detected, obs: Observation | undefined, answer?: Answer): Verdict {
+  const name = CHAIN_NAMES[d.chain];
+  const curve = CURVE[d.chain];
+  const named = curve === "secp256k1";
+  const mode = modeFor(d);
+  const source = obs?.source || (answer ? "Worked out from your answer. Nothing was looked up." : "Worked out on this page. Nothing was looked up.");
+
+  // ---- special cases first
+  if (d.chain === "canton")
+    return {
+      tone: "info", flag: "Not public", title: "Canton keys are not published to the whole internet.",
+      body: [
+        "A Canton party ID ends in the fingerprint of its namespace key. The keys themselves are in topology transactions that every member of the synchronizer can read, but no public explorer shows them.",
+        "Most Canton keys are Ed25519 or P-256, which Drake did not name. A node that chose secp256k1 keys is on the curve he did name.",
+      ],
+      actions: ["Ask your validator or wallet provider which key type your party uses and how they would rotate it.", CALM],
+      source, share: SHARE_DEFAULT,
+    };
+  if (d.chain === "zec" && mode === "special")
+    return {
+      tone: "info", flag: "Shielded", title: "Shielded Zcash addresses never put a spending key on-chain.",
+      body: [
+        "Shielded transactions hide the sender, receiver and amount, so there is no history to check. Solving the key in a shielded address would expose your incoming payments, not let anyone spend them.",
+        "The pool-wide risk is different. Sapling proofs rely on BLS12-381, which Drake called more exposed: a forged proof could create coins that were never deposited. Zcash's turnstile, which tracks the value in each pool, limits what could leave it. Orchard, the newest pool, uses Halo 2 on curves with no pairing.",
+      ],
+      actions: ["Follow the Zcash Foundation and Electric Coin Company for any advice to move between pools.", CALM],
+      source, share: SHARE_DEFAULT,
+    };
+  if (mode === "special")
+    return {
+      tone: "info", flag: "Not checked", title: "This address type holds no key we can check.",
+      body: ["It is a valid address of a kind wallets rarely use (a future SegWit version or a keyless anchor output)."],
+      actions: [CALM], source,
+    };
+
+  // ---- the address is the key, or the key sits in public state
+  if (mode === "by-design" || (d.chain === "hbar" && obs?.sent === true)) {
+    const taproot = d.kind === "p2tr";
+    const mweb = d.kind === "mweb";
+    const body = taproot
+      ? ["A Taproot address (bc1p or ltc1p) is the public key itself, slightly transformed. It is public from the moment you share it, whether or not you have spent."]
+      : mweb
+        ? ["An MWEB address carries its two public keys inside it, and every MWEB output carries one-time keys. They are all secp256k1, the curve Drake named."]
+        : d.chain === "xmr"
+          ? ["Every Monero output carries a one-time public key, and your address contains your public spend and view keys. No new address or subaddress changes that.", NOT_NAMED("Ed25519")]
+          : d.chain === "hbar"
+            ? [...(obs?.notes ?? []), "That is how Hedera works: the key is visible from the day the account is created."]
+            : [
+                d.chain === "near"
+                  ? "On NEAR, the keys that control an account are stored in public account state, so they are visible to everyone."
+                  : `On ${name} the address is the public key, so it has been public since the address was created. A new address does not change that.`,
+                NOT_NAMED(d.chain === "tao" ? "sr25519 (Bittensor's default)" : "Ed25519"),
+              ];
+    return {
+      tone: "bad", flag: "Public by design",
+      title: taproot ? "Taproot addresses show their public key." : mweb ? "MWEB addresses show their public keys." : `On ${name}, your public key is visible by design.`,
+      body,
+      actions: taproot || mweb
+        ? [CALM, BIG, `To hide the key, move the coins to a new native SegWit address (${d.chain === "ltc" ? "ltc1q" : "bc1q"}) in your own wallet when you next transact.`]
+        : [`Watch ${name}'s official channels. If a key upgrade is needed, your wallet will tell you how to move.`, CALM],
+      source,
+      share: taproot ? "Taproot addresses show their public key by design. Check yours:" : `On ${name}, every public key is visible by design. Check yours:`,
+    };
+  }
+
+  // ---- a lookup we cannot do from a browser: ask the one question
+  if (mode === "question" && !answer)
+    return {
+      tone: "info", flag: "One question", ask: true,
+      title: "This one is answered by you, not an explorer.",
+      body: [
+        d.chain === "sui"
+          ? "A Sui address has the same shape as a private key, so this page never sends it anywhere."
+          : "Cardano explorers do not yet answer lookups made from a browser, so this page cannot look it up.",
+        "Its key becomes public the first time it sends anything. Answer below.",
+      ],
+      actions: [], source: "Nothing was looked up.",
+    };
+
+  // ---- smart contract wallet
+  if (obs?.contract)
+    return {
+      tone: "info", flag: "Smart wallet", title: "This is a smart contract wallet. Its owners' keys are what matter.",
+      body: obs.notes, actions: obs.contract.owners.length ? [] : ["Check the address of each key that signs for this wallet."],
+      next: obs.contract.owners, source,
+    };
+
+  const sent = obs ? obs.sent : answer === "yes" ? true : answer === "no" ? false : null;
+  const notes = obs?.notes ?? [];
+  const curveLine = named
+    ? "This is the curve Drake's warning is about. Most wallets that have ever sent a payment look like this, so you are in large company."
+    : curve ? NOT_NAMED(curve) : "";
+
+  if (sent === true) {
+    const emptyNow = obs?.holds === false;
+    return {
+      tone: "bad",
+      flag: emptyNow ? "Exposed, empty" : "Exposed",
+      title: emptyNow ? "This address revealed its key, but it holds nothing now." : "This address has revealed its public key.",
+      body: [
+        d.chain === "evm"
+          ? "It has sent at least one transaction, and anyone can work out the public key from a transaction's signature. The same key is behind this address on every EVM chain."
+          : "It has sent at least once, and that put its public key on the chain for anyone to read.",
+        ...notes,
+        ...(emptyNow ? ["An empty address is no risk while it stays empty. Your wallet probably moved the rest to a new change address when it spent."] : []),
+        curveLine,
+      ].filter(Boolean),
+      actions: emptyNow
+        ? ["Do not send coins to this address again. Use a new receiving address from your wallet.", "Check the addresses that do hold your coins: your wallet's coin or address list shows them.", CALM]
+        : [CALM, BIG, moveAdvice(d), SCAM],
+      source,
+      share: emptyNow
+        ? "My old address revealed its key but is empty. Check yours, the page never sees your address:"
+        : "My address has an exposed public key, like most wallets that have ever sent a payment. Check yours:",
+    };
+  }
+
+  if (sent === false)
+    return {
+      tone: "ok",
+      flag: "Not exposed",
+      title: obs?.unused ? "This address has never been used, so its key is not on-chain." : "No public key on-chain for this address.",
+      body: [
+        d.chain === "evm"
+          ? "Only a hash of its public key is on-chain."
+          : obs?.unused ? "Nothing has been sent to or from it yet." : "It has received but never sent, so the chain only shows a hash of its public key.",
+        ...notes,
+        "A key can still leak off-chain: by signing a message or permit with it, by sharing an extended public key (xpub) with an app, or by using the same key on another chain.",
+      ],
+      actions: [
+        ["btc", "ltc", "doge", "bch", "zec"].includes(d.chain)
+          ? "Keep it that way. The key becomes public when you spend, so move everything in one go and let your wallet send the change to a new address."
+          : "Its key stays hidden until it sends something. An address that only ever receives keeps it that way.",
+        "If your wallet spreads coins over many addresses, check each one that holds coins.",
+        SCAM,
+      ],
+      source,
+      share: "My public key is not on-chain. Check yours, the page never sees your address:",
+    };
+
+  return {
+    tone: "info",
+    flag: "Not sure yet",
+    ask: true,
+    title: obs ? "We could not finish the lookup." : "Here is how to find out.",
+    body: obs
+      ? [...notes, "Nothing was stored. Try again in a minute, or answer one question below instead."]
+      : ["Open the address in your wallet or a block explorer and look for any transaction where it sent coins. One is enough to reveal the key."],
+    actions: [CALM],
+    source,
+  };
+}

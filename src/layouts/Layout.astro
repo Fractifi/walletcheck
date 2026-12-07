@@ -1,0 +1,83 @@
+---
+// The one layout. No analytics, no tracker, no third-party script or font: the CSP in
+// vercel.json would block them anyway, and scripts/check.mjs fails the build if one appears.
+interface Props {
+  title: string;
+  description: string;
+  ogAlt: string;
+}
+const { title, description, ogAlt } = Astro.props;
+const SITE = "https://walletcheck.greywick.digital";
+const canonical = `${SITE}/`;
+const ogImage = `${SITE}/assets/og.png?v=2026-12-07`;
+const jsonLd = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: "Wallet check",
+  url: canonical,
+  description,
+  applicationCategory: "SecurityApplication",
+  operatingSystem: "Any browser",
+  isAccessibleForFree: true,
+  publisher: { "@type": "Organization", name: "Greywick Digital", url: "https://greywick.digital/" },
+});
+const MARK = "M231.71 103A113 113 0 1 0 231.03 141A113 113 0 0 0 232.84 126H122.5V141H215.72A98 98 0 1 1 216.51 103ZM201.24 103A83 83 0 1 0 120 203H149.24A88 88 0 0 0 175.86 188H120A68 68 0 1 1 185.84 103ZM170.2 103A53 53 0 1 0 120 173H190.25A88 88 0 0 0 199.37 158H120A38 38 0 1 1 153.99 103Z";
+---
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Greywick Digital" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={ogAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@greywick_hq" />
+    <meta name="twitter:image" content={ogImage} />
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+    <meta name="theme-color" content="#080a09" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/assets/fonts/host-grotesk-400_500-latin.woff2" />
+    <link rel="stylesheet" href="/assets/fonts.css" />
+    <link rel="stylesheet" href="/assets/greywick.css" />
+    <link rel="stylesheet" href="/assets/site.css" />
+    <script type="application/ld+json" is:inline set:html={jsonLd} />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="as-page" data-still>
+      <header class="nav wc-nav">
+        <div class="nav-in">
+          <a class="brand" href="https://greywick.digital/" aria-label="Greywick Digital">
+            <svg viewBox="0 0 240 240" aria-hidden="true"><path fill="currentColor" d={MARK} /></svg>
+            <span>Greywick Digital</span>
+          </a>
+          <a class="btn btn-secondary" href="https://greywick.digital/">greywick.digital</a>
+        </div>
+      </header>
+      <slot />
+      <footer class="wc-foot">
+        <div class="foot-notes">
+          <a class="brand" href="https://greywick.digital/" aria-label="Greywick Digital">
+            <svg viewBox="0 0 240 240" aria-hidden="true"><path fill="currentColor" d={MARK} /></svg>
+            <span>Greywick Digital</span>
+          </a>
+          <p>&copy; 2026 Greywick Digital. Information only: nothing on this page is financial, legal or security advice, or an offer of any product.</p>
+          <p>Canton and the Digital Asset stylized and design marks are registered trademarks of Digital Asset (Switzerland) GmbH. Digital Asset is not affiliated with, and has not sponsored or endorsed, Greywick Digital. Other names are their owners' marks; their mention implies no endorsement of this page.</p>
+        </div>
+      </footer>
+    </div>
+    <script is:inline src="/assets/greywick.js"></script>
+  </body>
+</html>
