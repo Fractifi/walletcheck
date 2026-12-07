@@ -32,15 +32,14 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
 <Layout title={title} description={description} ogAlt={ogAlt}>
 <main class="as-main" id="main">
 
-  <section class="page">
+  <section class="page kc-top">
     <div class="dots dots--hero" aria-hidden="true"><div class="dots-i"></div></div>
     <div class="page-col">
       <div class="page-head page-head--wide">
         <p class="tag">Wallet check</p>
         <h1 class="h1">Is your public key already on-chain?</h1>
-        <p class="kc-why">Leading experts now consider the keys behind Bitcoin, Ethereum and most wallets weaker than previously believed. An attack needs the public key, and a wallet puts it on-chain the first time it sends a payment. No attack on ordinary wallets has been shown.</p>
-        <p class="lede">Paste an address from any of the 50 largest coins to see whether its key is already public, and whether you need to do anything. It is free, it runs in your browser, and we never see your address.</p>
-        <p class="kc-more"><a class="link-u" href={PQ_URL} target="_blank" rel="noopener">Why it matters: the December 2026 timeline</a></p>
+        <p class="kc-why">Leading experts now consider the keys behind Bitcoin, Ethereum and most wallets weaker than previously believed. An attack needs the public key, and a wallet puts it on-chain the first time it sends a payment. No attack on ordinary wallets has been shown. <a class="link-u" href={PQ_URL} target="_blank" rel="noopener">Read the timeline</a></p>
+        <p class="lede">Paste an address from any of the 50 largest coins to see whether its key is public and what to do. It is free, it runs in your browser, and we never see your address.</p>
       </div>
 
       <form class="form-card kc" id="kc-form" novalidate autocomplete="off" data-share-url={shareUrl}>

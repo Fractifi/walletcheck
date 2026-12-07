@@ -29,7 +29,6 @@
 .kc-do { display: flex; flex-direction: column; gap: 6px; color: var(--text-2); }
 .kc-src { color: var(--text-3); }
 .kc-why { font-size: clamp(1.0625rem, 0.95rem + 0.6vw, 1.25rem); line-height: 1.45; color: var(--text); max-width: 46rem; margin: 0; }
-.kc-more { margin: 0; }
 .kc-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .kc-next { display: flex; flex-wrap: wrap; gap: 8px; }
 .kc-next[hidden] { display: none; }
@@ -58,4 +57,17 @@
   .form-card.kc { padding: 24px 16px 28px; }
   .kc-result { padding: 16px 14px 12px; }
   .kc-cta { padding: 14px; }
+}
+
+/* Keep the address box in the first screen: a short step from the header to the title,
+   and from the text to the box. */
+.page.kc-top { margin-top: calc(32px - var(--section-gap)); padding-top: 0; }
+.page.kc-top .page-col { gap: 28px; }
+.page.kc-top .page-head { gap: 12px; }
+@media (max-width: 809.98px) {
+  .page.kc-top { margin-top: calc(20px - var(--section-gap)); }
+  .page.kc-top .page-col { gap: 20px; }
+  .page.kc-top .h1 { font-size: clamp(2rem, 1.4rem + 3vw, 2.5rem); }
+  .kc-why, .page.kc-top .lede { font-size: 1rem; }
+  .page.kc-top .lede { max-width: none; }
 }
