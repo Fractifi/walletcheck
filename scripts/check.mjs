@@ -27,6 +27,9 @@ if (png.readUInt32BE(16) !== 1200 || png.readUInt32BE(20) !== 630) bad("public/a
 
 // No em dashes in visible copy (Greywick Digital voice rules).
 if (visible.includes("—")) bad("em dash in visible copy: use a comma, colon or parentheses");
+// The result card's words live in the scripts, not the HTML.
+for (const f of ["src/scripts/verdict.ts", "src/scripts/checks.ts", "src/scripts/detect.ts", "src/scripts/main.ts", "src/lib/coins.ts"])
+  if (readFileSync(new URL(`../${f}`, import.meta.url), "utf8").includes("—")) bad(`em dash in ${f}: use a comma, colon or parentheses`);
 
 // The privacy promise: no tracker, no third-party script, no inline script the CSP would block.
 for (const needle of ["googletagmanager", "google-analytics.com", "gtag(", "reb2b", "plausible.io", "posthog", "cdn.segment.com", "hotjar"])

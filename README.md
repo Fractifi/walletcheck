@@ -34,3 +34,7 @@ npm run check      # build, post-build checks, unit tests
 ```
 
 Every push to `main` deploys to production on Vercel (team `fractifi`, project `walletcheck`); every pull request gets a preview.
+
+## License
+
+The code is public so that anyone can check what the page does with an address. Copyright 2026 Greywick Digital, all rights reserved. The Host Grotesk font in `public/assets/fonts/` is under the SIL Open Font License 1.1 (`public/assets/fonts/OFL.txt`).

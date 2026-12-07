@@ -2,7 +2,7 @@
 // explorer answers are data, never markup.
 import { detect, type Detected, type ChainId } from "./detect.ts";
 import { lookup, providersFor, modeFor, CHAIN_NAMES } from "./checks.ts";
-import { verdictFor, secretVerdict, type Verdict, type Answer } from "./verdict.ts";
+import { verdictFor, secretVerdict, SHARE_TEXT, type Verdict, type Answer } from "./verdict.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
 
@@ -106,7 +106,7 @@ function init() {
     try {
       const obs = answer || modeFor(target) !== "lookup" ? undefined : await lookup(target);
       const v = verdictFor(target, obs, answer);
-      render(v, target.address);
+      render(v, `${CHAIN_NAMES[target.chain]} address ending ${tail(target.address)}`);
       if (v.ask && !answer) manual.hidden = false;
     } finally {
       go.disabled = false;
@@ -150,7 +150,8 @@ function init() {
   });
 
   function render(v: Verdict, address: string) {
-    $("kc-res-addr")!.textContent = address ? short(address) : "Nothing was checked";
+    // A screenshot of the card must not identify the address: only the chain and the last 4 characters.
+    $("kc-res-addr")!.textContent = address || "Nothing was checked";
     const flag = $("kc-flag")!;
     flag.className = `flag ${v.tone}`;
     flag.textContent = v.flag;
@@ -167,7 +168,7 @@ function init() {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "btn btn-secondary kc-owner mono";
-        b.textContent = `Check owner ${short(owner)}`;
+        b.textContent = `Check owner ending ${tail(owner)}`;
         b.addEventListener("click", () => {
           input.value = owner;
           current = null;
@@ -177,8 +178,8 @@ function init() {
       }),
     );
     next.hidden = !v.next?.length;
-    // The shared text carries the outcome, never the address.
-    const text = `${v.share ?? form!.dataset.shareText ?? ""}`;
+    // One text for every outcome: a post says nothing about the poster's key or address.
+    const text = SHARE_TEXT;
     const x = $<HTMLAnchorElement>("kc-share-x")!;
     x.href = `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(shareUrl)}`;
     result.hidden = false;
@@ -188,6 +189,6 @@ function init() {
 }
 
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
-const short = (a: string) => (a.length > 24 ? `${a.slice(0, 12)}...${a.slice(-8)}` : a);
+const tail = (a: string) => (a.length > 8 ? a.slice(-4) : a);
 
 init();

@@ -14,7 +14,7 @@ const title = 'Wallet check: is your public key already on-chain? | Greywick Dig
 const description = 'Paste a public address from any of the 50 largest coins and see if its public key is already on-chain. Runs in your browser. We never see your address.';
 // The card's text. scripts/check.mjs fails if it stops carrying the h1 below.
 const ogAlt = 'Is your public key already on-chain? A free address check by Greywick Digital for the 50 largest coins. It runs in your browser and stores nothing.';
-const shareText = 'Is your crypto public key already on-chain? This free check runs in your browser and never sees your address.';
+const REPO = 'https://github.com/Fractifi/walletcheck';
 const shareUrl = 'https://walletcheck.greywick.digital';
 const DRAKE_1 = 'https://x.com/drakefjustin/status/2128545577956782355';
 const DRAKE_2 = 'https://x.com/drakefjustin/status/2129579814008893844';
@@ -36,7 +36,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
         <p class="lede">Paste a public address from any of the 50 largest coins. You will see whether the public key behind it is already visible to everyone, and whether you need to do anything. The check runs in your browser. We never see your address.</p>
       </div>
 
-      <form class="form-card kc" id="kc-form" novalidate autocomplete="off" data-share-text={shareText} data-share-url={shareUrl}>
+      <form class="form-card kc" id="kc-form" novalidate autocomplete="off" data-share-url={shareUrl}>
         <div class="field" id="kc-field">
           <label class="lbl" for="kc-input">Public address</label>
           <input class="input mono" id="kc-input" name="address" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="bc1q..., 0x..., T..., r..., or any address you receive coins at" />
@@ -95,7 +95,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
         </div>
       </div>
       <div class="kc-prose" data-rv>
-        <p>On 3 December 2026, Ethereum researcher Justin Drake <a class="link-u" href={DRAKE_1} target="_blank" rel="noopener noreferrer">wrote</a> that an improved classical attack on elliptic curve discrete log had been found, the math behind Bitcoin and Ethereum signatures. He named secp256k1, the curve both use, and said the pairing curves BN254 and BLS12-381 are even more exposed.</p>
+        <p>On 3 December 2026, Ethereum researcher Justin Drake <a class="link-u" href={DRAKE_1} target="_blank" rel="noopener noreferrer">wrote</a> that an improved classical attack had been found on elliptic curve discrete log, the math behind Bitcoin and Ethereum signatures. He named secp256k1, the curve both use, and said the pairing curves BN254 and BLS12-381 are even more exposed.</p>
         <blockquote>
           <p>&ldquo;If you hold less than $10M in assets, no action is currently required. Sit tight, and do not fall for scams.&rdquo;</p>
           <cite>Justin Drake, 3 December 2026</cite>
@@ -116,9 +116,9 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
         </div>
       </div>
       <div class="kc-prose" data-rv>
-        <p>On 6 December the Ethereum Foundation <a class="link-u" href={EF_BLOG} target="_blank" rel="noopener noreferrer">warned</a> that the BN254 curve should be treated as insecure. Tornado Cash verifies its proofs on that curve and its contracts cannot be upgraded, so a forged proof could drain a pool. Ethereum itself, and ETH or tokens in normal accounts, do not depend on BN254.</p>
+        <p>On 6 December the Ethereum Foundation <a class="link-u" href={EF_BLOG} target="_blank" rel="noopener noreferrer">warned</a> that the BN254 curve should be treated as insecure. Tornado Cash verifies its proofs on that curve and its classic pools cannot be upgraded, so a forged proof could drain a pool. Ethereum itself, and ETH or tokens in normal accounts, do not depend on BN254.</p>
         <blockquote>
-          <p>&ldquo;Tornado Cash users are recommended to calmly withdraw their funds in the coming weeks. Do not panic and do not rush: withdrawal is one transaction per deposit. Never share your note. Expect fake sites and fake recovery services.&rdquo;</p>
+          <p>&ldquo;Tornado Cash users are recommended to calmly withdraw their funds in the coming weeks ... Do not panic and do not rush: withdrawal is one transaction per deposit ... Never share your note ... Expect fake sites and fake recovery services.&rdquo;</p>
           <cite>Ethereum Foundation, 6 December 2026</cite>
         </blockquote>
         <ul class="bullets kc-list">
@@ -142,7 +142,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
       </div>
       <div class="tbl-wrap" data-rv>
         <table class="tbl tbl--wide tbl--sticky">
-          <thead><tr><th scope="col">Coin</th><th scope="col">#</th><th scope="col">Key</th><th scope="col">What the check does</th></tr></thead>
+          <thead><tr><th scope="col">Coin</th><th scope="col">Rank</th><th scope="col">Key</th><th scope="col">What the check does</th></tr></thead>
           <tbody>
             {COINS.map((c) => (
               <tr><th scope="row">{c.name} <span class="na">{c.ticker}</span></th><td>{c.rank}</td><td>{c.curve}</td><td>{c.check}</td></tr>
@@ -167,6 +167,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
           <li>To look an address up, your browser asks one public block explorer directly, and the page names it before you press the button. That explorer sees your IP address and the address, as it would if you visited it yourself. Use a VPN or Tor if that matters to you.</li>
           <li>This page loads no analytics, no advertising pixel and no tracker, and sets no cookies. Its Content-Security-Policy header lets your browser connect only to the explorers it names. You can read that header in your browser's developer tools.</li>
           <li>Rather not ask any explorer? Use <em>Answer one question instead</em>. The answer is worked out on this page.</li>
+          <li>The <a href={REPO} rel="noopener">source code is public on GitHub</a>, so anyone can check what this page does with an address.</li>
         </ul>
       </div>
     </div>
@@ -182,8 +183,8 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
       </div>
       <div class="kc-prose" data-rv>
         <ul class="bullets kc-list">
-          <li>No real check, migration or support desk asks for your recovery phrase, private key, Tornado Cash note, or for you to connect and sign with your wallet. This page asks for none of them.</li>
-          <li>Letters and emails about a &ldquo;quantum security update&rdquo; for your hardware wallet are scams.</li>
+          <li>No real check, migration or support desk asks for your recovery phrase, private key or Tornado Cash note, or for you to connect and sign with your wallet. This page asks for none of them. Enter a Tornado Cash note only into an interface you trust, to withdraw, and nowhere else.</li>
+          <li>Letters about a &ldquo;quantum security update&rdquo; that send you to a QR code or ask for your recovery phrase are scams. Ledger has warned about exactly these.</li>
           <li>Ignore links in direct messages, replies and search ads. Type the address of any service yourself.</li>
           <li>Coins on an exchange are under the exchange's keys. There is nothing for you to check by address: follow the exchange's own announcements.</li>
           <li>If something has already gone wrong, SEAL 911, a volunteer security emergency team, is reached only through <a class="link-u" href="https://t.me/seal_911_bot" target="_blank" rel="noopener noreferrer">t.me/seal_911_bot</a>.</li>
@@ -201,11 +202,11 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
       <div class="acc" data-rv>
         <details name="faq" open>
           <summary><h3 class="h6">Does an exposed key mean my coins are at risk today?</h3></summary>
-          <p>Not on what is public. No attack has been published, and Drake's own guess is that secp256k1 would fall to about 85 bits of security under a 2^(n/3) attack: still far too costly for anything but the largest targets. That is why his advice for holdings under $10M is that no action is currently required.</p>
+          <p>Not on what is public. No attack has been published, and Drake calls his own numbers speculative: one scenario he floated would cut secp256k1 to about 85 bits of security, and a worse one is possible. His conclusion is that cracking a key has gone from physically impossible to very expensive, so the largest holdings are the likely targets. For holdings under $10M, his advice is that no action is currently required.</p>
         </details>
         <details name="faq">
           <summary><h3 class="h6">Why does sending coins reveal the key?</h3></summary>
-          <p>To spend, you sign. A Bitcoin spend puts the public key next to the signature, and on Ethereum anyone can work the key out from the signature. Receiving never reveals it.</p>
+          <p>To spend, you sign. A Bitcoin spend puts the public key next to the signature, and on Ethereum anyone can work the key out from the signature. Receiving at a hashed address (1..., 3..., bc1q, 0x) never reveals it. Taproot and some other formats show the key from the start.</p>
         </details>
         <details name="faq">
           <summary><h3 class="h6">My wallet uses many addresses. Which do I check?</h3></summary>
@@ -221,10 +222,10 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
         </details>
         <details name="faq">
           <summary><h3 class="h6">Who made this?</h3></summary>
-          <p>Greywick Digital builds tokenization engines on Canton Network. We made this check because people deserve a calm answer to whether they are affected, from a tool that needs none of their trust: it stores nothing, and you can read every line it runs in your browser.</p>
+          <p>Greywick Digital builds tokenization engines on Canton Network. We made this check because people deserve a calm answer to whether they are affected, from a tool built to need as little trust as possible: it stores nothing, sends your address only to the one explorer it names, and runs in your browser, from <a href={REPO} rel="noopener">source code anyone can read</a>.</p>
         </details>
       </div>
-      <p class="tbl-note">Information only. This page is not financial, legal or security advice. It cannot see keys revealed off-chain: in signed messages, through an extended public key shared with an app, or on chains it does not check.</p>
+      <p class="tbl-note">Information only, not financial or legal advice. The steps on this page follow the public guidance of Justin Drake and the Ethereum Foundation. The check cannot see keys revealed off-chain: in signed messages, through an extended public key shared with an app, or on chains it does not check.</p>
     </div>
   </section>
 

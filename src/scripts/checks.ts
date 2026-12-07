@@ -26,6 +26,8 @@ export interface Observation {
   notes: string[];
   /** "Looked up on mempool.space just now." */
   source: string;
+  /** The curve the account was seen to use, where the chain allows more than one. */
+  curve?: string;
 }
 
 export type Mode = "lookup" | "by-design" | "question" | "special";
@@ -73,7 +75,7 @@ export function providersFor(d: Detected): string[] {
     case "doge": return ["api.blockcypher.com"];
     case "bch": return ["api.haskoin.com"];
     case "zec": return ["explorer.zec.zelcore.io"];
-    case "evm": return ["publicnode.com"];
+    case "evm": return ["publicnode.com", "api.hyperliquid.xyz"];
     case "tron": return ["api.trongrid.io"];
     case "xrp": return ["xrplcluster.com"];
     case "ton": return ["toncenter.com"];
@@ -155,7 +157,7 @@ async function esplora(d: Detected, base: string, hrp: "bc" | "ltc"): Promise<Ob
       bal += s.funded_txo_sum - s.spent_txo_sum;
     }
   const notes: string[] = [];
-  if (twin) notes.push(`We also checked ${twin}, the other address form of the same key.`);
+  if (twin) notes.push(`We also checked the ${d.kind === "p2wpkh" ? "legacy (1... or L...)" : "native SegWit"} form of the same key.`);
   if (d.kind === "p2sh" || d.kind === "p2wsh")
     notes.push("This is a script address. If it is a multisig, its first spend revealed every cosigner's key, not just the ones that signed.");
   return { sent: spent > 0, holds: bal > 0, unused: txs === 0, notes, source: seen([host]) };
@@ -203,6 +205,7 @@ async function evm(addr: string): Promise<Observation> {
     { jsonrpc: "2.0", id: 2, method: "eth_getTransactionCount", params: [a, "latest"] },
     { jsonrpc: "2.0", id: 3, method: "eth_getCode", params: [a, "latest"] },
   ];
+  const hyperCore = hyperliquid(addr);
   const results = await Promise.all(
     EVM_CHAINS.map(async (c) => {
       try {
@@ -218,21 +221,26 @@ async function evm(addr: string): Promise<Observation> {
   const ok = results.filter((r) => r.ok);
   const failed = results.filter((r) => !r.ok).map((r) => r.c.name);
   if (!ok.length) throw new LookupError("publicnode.com did not answer for any chain");
+  const core = await hyperCore;
+  const hosts = ["publicnode.com", "api.hyperliquid.xyz"];
 
   const notes: string[] = [];
   if (failed.length) notes.push(`${failed.join(", ")} did not answer, so the result covers the other ${ok.length} chains.`);
+  if (core === "signed") notes.push("It has signed actions on Hyperliquid's exchange (trades, transfers or withdrawals), and every one carries its signature.");
+  if (core === "unknown") notes.push("Hyperliquid's exchange did not answer, so trading there is not covered by this result.");
+  if (core === "agent") notes.push("On Hyperliquid this is an API wallet: it trades for a main account but holds no funds. Check the main account's address too.");
   const delegated = ok.some((r) => r.ok && r.code.startsWith("0xef0100") && r.code.length === 2 + 46);
   const contract = ok.find((r) => r.ok && r.code !== "0x" && !(r.code.startsWith("0xef0100") && r.code.length === 2 + 46));
   const sentOn = ok.filter((r) => r.ok && r.nonce > 0).map((r) => r.c.name);
 
-  if (contract && contract.ok && !sentOn.length && !delegated) {
+  if (contract && contract.ok && !sentOn.length && !delegated && core !== "signed") {
     const owners = await safeOwners(contract.c.host, addr).catch(() => []);
     notes.push(
       owners.length
         ? `This is a smart contract wallet on ${contract.c.name}. It has no key of its own: its owners' keys control it. Check each owner address below.`
         : `This is a smart contract on ${contract.c.name}. It has no key of its own. Check the addresses that sign for it.`,
     );
-    return { sent: null, contract: { owners }, notes, source: seen(["publicnode.com"]) };
+    return { sent: null, contract: { owners }, notes, source: seen(hosts) };
   }
   if (delegated) notes.push("This account delegates to a smart account (EIP-7702). Setting that up meant signing with its key, so the key is public.");
   if (sentOn.length) notes.push(`Sent at least one transaction on ${sentOn.join(", ")}.`);
@@ -240,7 +248,25 @@ async function evm(addr: string): Promise<Observation> {
     notes.push(
       `No transaction sent from it on the ${ok.length} chains we checked (${ok.map((r) => r.c.name).join(", ")}). Signing a token permit, a marketplace listing or a gasless transfer can still reveal the key without a transaction of your own; this check cannot see those.`,
     );
-  return { sent: sentOn.length > 0 || delegated, notes, source: seen(["publicnode.com"]) };
+  return { sent: sentOn.length > 0 || delegated || core === "signed", notes, source: seen(hosts) };
+}
+
+/**
+ * Hyperliquid's exchange (HyperCore) uses the same 0x key. Every action on it is signed and
+ * kept in the public block data. Its role and nRequestsUsed are the only signals: received
+ * tokens make an address a "user" and give it trading volume without any signature of its own.
+ */
+async function hyperliquid(addr: string): Promise<"signed" | "none" | "agent" | "unknown"> {
+  const info = "https://api.hyperliquid.xyz/info";
+  try {
+    const role = ((await postJson(info, { type: "userRole", user: addr })) as { role?: string }).role;
+    if (role === "agent") return "agent";
+    if (role !== "user") return "none";
+    const used = ((await postJson(info, { type: "userRateLimit", user: addr })) as { nRequestsUsed?: number }).nRequestsUsed;
+    return typeof used !== "number" ? "unknown" : used > 0 ? "signed" : "none";
+  } catch {
+    return "unknown";
+  }
 }
 
 /** Safe's getOwners(): selector 0xa0e67e2b, returns address[]. */
@@ -290,10 +316,11 @@ async function xrpl(a: string): Promise<Observation> {
   const txs = txr.result.transactions ?? [];
   const own = txs.find((t) => t.tx_json?.Account === a);
   const notes: string[] = [];
-  if (own?.tx_json?.SigningPubKey?.toUpperCase().startsWith("ED"))
-    notes.push("This account signs with an Ed25519 key, not secp256k1.");
+  const ed = !!own?.tx_json?.SigningPubKey?.toUpperCase().startsWith("ED");
+  if (ed) notes.push("This account signs with an Ed25519 key, not secp256k1.");
+  const curve = ed ? "Ed25519" : undefined;
   if (res.error === "actNotFound")
-    return { sent: !!own, unused: !own, notes, source: seen(["xrplcluster.com"]) };
+    return { sent: !!own, unused: !own, notes, source: seen(["xrplcluster.com"]), curve };
 
   let S0: number | undefined;
   for (const t of txs)
@@ -306,7 +333,7 @@ async function xrpl(a: string): Promise<Observation> {
     S0 = 1;
   }
   if (S === undefined) throw new LookupError("xrplcluster.com gave no account data");
-  return { sent: S > S0 || !!own, notes, source: seen(["xrplcluster.com"]) };
+  return { sent: S > S0 || !!own, notes, source: seen(["xrplcluster.com"]), curve };
 }
 
 // ---------------------------------------------------------------- TON, Hedera
@@ -328,7 +355,8 @@ async function hedera(a: string): Promise<Observation> {
   if (!r.key)
     return { sent: false, notes: ["This account has no key yet (a hollow account). Its first transaction will publish it."], source: seen(["mainnet-public.mirrornode.hedera.com"]) };
   const kind = t === "ECDSA_SECP256K1" ? "a secp256k1 key, the curve Drake named" : t === "ED25519" ? "an Ed25519 key" : "a key list";
-  return { sent: true, notes: [`Hedera stores every account's key in public state. This one uses ${kind}.`], source: seen(["mainnet-public.mirrornode.hedera.com"]) };
+  const curve = t === "ECDSA_SECP256K1" ? "secp256k1" : t === "ED25519" ? "Ed25519" : undefined;
+  return { sent: true, notes: [`Hedera stores every account's key in public state. This one uses ${kind}.`], source: seen(["mainnet-public.mirrornode.hedera.com"]), curve };
 }
 
 // ---------------------------------------------------------------- Avalanche X/P, Cronos POS

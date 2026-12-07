@@ -20,16 +20,15 @@ export interface Verdict {
   /** Open the one-question fallback with this verdict. */
   ask?: boolean;
   source?: string;
-  /** Text for "Share on X". Never carries the address. */
-  share?: string;
 }
 
 const CALM =
   "Justin Drake, who raised the alarm, says that if you hold less than $10M in assets, no action is currently required. Do not panic, do not rush, and do not fall for scams.";
 const BIG =
   "If you hold more than $10M, or hold coins for other people, plan to move to fresh addresses within weeks (Drake suggests 8 to 12), and from then on use a new address every time you spend, so no key that guards a balance is public.";
-const SCAM = "Nobody needs your recovery phrase to protect your coins. Any site, app, letter or person asking for it is stealing.";
-const SHARE_DEFAULT = "Is your crypto public key already on-chain? This free check runs in your browser and never sees your address.";
+const SCAM = "Nobody needs your recovery phrase to protect your coins. Any site, message, letter or person asking for it is stealing. Type it only into your own wallet app, and only to restore it.";
+// One share text for every outcome: a post never says whose key is exposed, or which address.
+export const SHARE_TEXT = "I checked whether my wallet's public key is already on-chain. Free, runs in your browser, never asks for a recovery phrase, and Greywick Digital never sees your address. Check yours:";
 
 const CURVE: Partial<Record<Detected["chain"], string>> = {
   btc: "secp256k1", ltc: "secp256k1", doge: "secp256k1", bch: "secp256k1", zec: "secp256k1",
@@ -51,8 +50,12 @@ function moveAdvice(d: Detected): string {
     case "bch":
     case "zec":
       return "When you next move these coins, send them to a new address in your own wallet and do not reuse this one.";
+    case "xrp":
+      return "An XRP Ledger account can switch to a new signing key (a regular key) and disable the exposed master key. Large holders can do that, or move to a new account that has never sent anything.";
+    case "avax-xp":
+      return "When you next move these coins, send them to a new X- or P-Chain address in your own wallet and do not reuse this one.";
     default:
-      return "On this chain an account keeps one key for life, and it is public once the account has sent anything. Large holders can move to a new account that has never sent anything and only receive there until wallets offer signatures that resist this attack.";
+      return "On most account chains the key cannot be changed, and it is public once the account has sent anything. Large holders can move to a new account that has never sent anything and only receive there, until wallets offer signatures that resist this attack.";
   }
 }
 
@@ -76,7 +79,7 @@ export function secretVerdict(kind: Secret): Verdict {
 
 export function verdictFor(d: Detected, obs: Observation | undefined, answer?: Answer): Verdict {
   const name = CHAIN_NAMES[d.chain];
-  const curve = CURVE[d.chain];
+  const curve = obs?.curve ?? CURVE[d.chain];
   const named = curve === "secp256k1";
   const mode = modeFor(d);
   const source = obs?.source || (answer ? "Worked out from your answer. Nothing was looked up." : "Worked out on this page. Nothing was looked up.");
@@ -90,7 +93,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         "Most Canton keys are Ed25519 or P-256, which Drake did not name. A node that chose secp256k1 keys is on the curve he did name.",
       ],
       actions: ["Ask your validator or wallet provider which key type your party uses and how they would rotate it.", CALM],
-      source, share: SHARE_DEFAULT,
+      source
     };
   if (d.chain === "zec" && mode === "special")
     return {
@@ -100,7 +103,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         "The pool-wide risk is different. Sapling proofs rely on BLS12-381, which Drake called more exposed: a forged proof could create coins that were never deposited. Zcash's turnstile, which tracks the value in each pool, limits what could leave it. Orchard, the newest pool, uses Halo 2 on curves with no pairing.",
       ],
       actions: ["Follow the Zcash Foundation and Electric Coin Company for any advice to move between pools.", CALM],
-      source, share: SHARE_DEFAULT,
+      source
     };
   if (mode === "special")
     return {
@@ -124,18 +127,20 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
             : [
                 d.chain === "near"
                   ? "On NEAR, the keys that control an account are stored in public account state, so they are visible to everyone."
-                  : `On ${name} the address is the public key, so it has been public since the address was created. A new address does not change that.`,
+                  : d.chain === "tao"
+                    ? "A standard Bittensor wallet's address is its public key, so it has been public since the wallet was created. Bittensor also offers post-quantum (ML-DSA and Falcon) accounts: see the official btcli guide, and never type your seed into a website."
+                    : `On ${name} the address is the public key, so it has been public since the address was created. A new address does not change that.`,
                 NOT_NAMED(d.chain === "tao" ? "sr25519 (Bittensor's default)" : "Ed25519"),
               ];
+    const namedCurve = taproot || mweb || (d.chain === "hbar" && obs?.curve === "secp256k1");
     return {
-      tone: "bad", flag: "Public by design",
+      tone: namedCurve ? "bad" : "info", flag: "Public by design",
       title: taproot ? "Taproot addresses show their public key." : mweb ? "MWEB addresses show their public keys." : `On ${name}, your public key is visible by design.`,
       body,
       actions: taproot || mweb
         ? [CALM, BIG, `To hide the key, move the coins to a new native SegWit address (${d.chain === "ltc" ? "ltc1q" : "bc1q"}) in your own wallet when you next transact.`]
         : [`Watch ${name}'s official channels. If a key upgrade is needed, your wallet will tell you how to move.`, CALM],
       source,
-      share: taproot ? "Taproot addresses show their public key by design. Check yours:" : `On ${name}, every public key is visible by design. Check yours:`,
     };
   }
 
@@ -185,9 +190,6 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         ? ["Do not send coins to this address again. Use a new receiving address from your wallet.", "Check the addresses that do hold your coins: your wallet's coin or address list shows them.", CALM]
         : [CALM, BIG, moveAdvice(d), SCAM],
       source,
-      share: emptyNow
-        ? "My old address revealed its key but is empty. Check yours, the page never sees your address:"
-        : "My address has an exposed public key, like most wallets that have ever sent a payment. Check yours:",
     };
   }
 
@@ -205,13 +207,12 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
       ],
       actions: [
         ["btc", "ltc", "doge", "bch", "zec"].includes(d.chain)
-          ? "Keep it that way. The key becomes public when you spend, so move everything in one go and let your wallet send the change to a new address."
+          ? "Keep it that way: nothing to do now. When you do spend from it, spend its whole balance in one transaction, so any change goes to a new address and nothing stays behind at a revealed key."
           : "Its key stays hidden until it sends something. An address that only ever receives keeps it that way.",
         "If your wallet spreads coins over many addresses, check each one that holds coins.",
         SCAM,
       ],
       source,
-      share: "My public key is not on-chain. Check yours, the page never sees your address:",
     };
 
   return {

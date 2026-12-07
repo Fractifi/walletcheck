@@ -17,7 +17,7 @@ export const COINS: { rank: number; name: string; ticker: string; curve: string;
   { rank: 6, name: "XRP", ticker: "XRP", curve: "secp256k1 or Ed25519", check: "Looked up: has the account sent a transaction" },
   { rank: 7, name: "Solana", ticker: "SOL", curve: "Ed25519", check: "No lookup: the address is the public key" },
   { rank: 8, name: "TRON", ticker: "TRX", curve: "secp256k1", check: "Looked up: has the account sent a transaction" },
-  { rank: 9, name: "Hyperliquid", ticker: "HYPE", curve: "secp256k1", check: "Looked up on HyperEVM with the other EVM chains. Trading on Hyperliquid signs with the same key" },
+  { rank: 9, name: "Hyperliquid", ticker: "HYPE", curve: "secp256k1", check: "Looked up on HyperEVM with the other EVM chains, and on Hyperliquid's exchange, which signs with the same key" },
   { rank: 10, name: "Zcash", ticker: "ZEC", curve: "secp256k1; shielded pools differ", check: "Transparent (t1, t3): looked up. Shielded (zs, u1): explained, nothing to look up" },
   { rank: 11, name: "UNUS SED LEO", ticker: "LEO", curve: "secp256k1", check: EVM_TOKEN("Ethereum (also EOS)") },
   { rank: 12, name: "Dogecoin", ticker: "DOGE", curve: "secp256k1", check: "Looked up: has the address ever spent" },
