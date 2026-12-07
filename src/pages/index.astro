@@ -81,7 +81,12 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
           <div class="kc-share">
             <a class="btn btn-secondary" id="kc-share-x" href="#" target="_blank" rel="noopener noreferrer">Share on X</a>
             <button class="btn btn-secondary" type="button" id="kc-copy">Copy link</button>
+            <button class="btn btn-secondary" type="button" id="kc-share-addr" aria-expanded="false" aria-controls="kc-share-addr-panel">Share with my address</button>
             <button class="btn-link" type="button" id="kc-clear">Check another address</button>
+          </div>
+          <div class="kc-share-addr" id="kc-share-addr-panel" hidden>
+            <p>This puts your full address in a public post. Anyone can then link it to you, and scammers look for people with exposed keys. Our servers still never see it: it travels after the #, which browsers do not send to any server.</p>
+            <a class="btn btn-secondary" id="kc-share-addr-x" href="#" target="_blank" rel="noopener noreferrer">Post on X with my address</a>
           </div>
         </div>
 
@@ -179,7 +184,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
       </div>
       <div class="kc-prose" data-rv>
         <ul class="bullets kc-list">
-          <li>The check runs in your browser. Your address is never sent to our servers, never put in a link and never saved. Like any website, our host logs your IP address when this page loads.</li>
+          <li>The check runs in your browser. Your address is never sent to our servers and never saved. It goes into a link only if you choose Share with my address, and even then after the #, which browsers do not send to any server. Like any website, our host logs your IP address when this page loads.</li>
           <li>To look an address up, your browser asks public block explorers directly: one or two services, which the page names before you press the button. They see your IP address and the address, as they would if you visited them yourself. Use a VPN or Tor if that matters to you.</li>
           <li>This page loads no analytics, no advertising pixel and no tracker, and sets no cookies. Its Content-Security-Policy header lets your browser connect only to the explorers it names. You can read that header in your browser's developer tools.</li>
           <li>Rather not ask any explorer? Use <em>Answer one question instead</em>. The answer is worked out on this page.</li>

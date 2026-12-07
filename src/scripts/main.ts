@@ -2,7 +2,7 @@
 // explorer answers are data, never markup.
 import { detect, type Detected, type ChainId } from "./detect.ts";
 import { lookup, providersFor, modeFor, CHAIN_NAMES, type Observation } from "./checks.ts";
-import { verdictFor, secretVerdict, SHARE_TEXT, STAKE_QUESTION, type Verdict, type Answer } from "./verdict.ts";
+import { verdictFor, secretVerdict, shareAddrText, SHARE_TEXT, STAKE_QUESTION, type Verdict, type Answer } from "./verdict.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
 
@@ -45,7 +45,10 @@ function init() {
   let manualByHand = false;
   // Every input, switch and run takes a number; an answer that comes back after a newer one started is dropped.
   let seq = 0;
-  // The run that set the button to "Checking"; only it, or nothing newer, gives the button back.
+  // The address behind the card on show, for the opt-in "Share with my address".
+  let shown = "";
+  const shareAddr = $<HTMLButtonElement>("kc-share-addr");
+  const shareAddrPanel = $("kc-share-addr-panel");
 
   const showError = (msg: string) => {
     err.textContent = msg;
@@ -174,6 +177,7 @@ function init() {
         ownersFrom = obs?.contract ? "safe" : obs?.keyless ? "runner" : "main";
       }
       const end = tail(target.address);
+      shown = target.address;
       render(v, end ? `${CHAIN_NAMES[target.chain]}, address ending ${end}` : `${CHAIN_NAMES[target.chain]} account`, !answer);
       if (v.ask && !answer) {
         legend.textContent = v.question ?? defaultQuestion;
@@ -220,8 +224,33 @@ function init() {
     resetQuestion();
     showError("");
     if (copy) copy.textContent = "Copy link";
+    shown = "";
     input.focus();
   });
+
+  shareAddr?.addEventListener("click", () => {
+    if (!shareAddrPanel) return;
+    shareAddrPanel.hidden = !shareAddrPanel.hidden;
+    shareAddr.setAttribute("aria-expanded", String(!shareAddrPanel.hidden));
+  });
+
+  // A shared link carries an address after the # (never sent to a server). Fill it in, name the
+  // explorers, and wait for the reader to press Check. Then drop it from the address bar.
+  const openShared = () => {
+    let raw = "";
+    try {
+      raw = decodeURIComponent(location.hash.slice(1)).trim();
+    } catch {
+      raw = "";
+    }
+    // The skip link's #main and any other in-page anchor are not addresses.
+    if (!raw || raw.length > 200 || document.getElementById(raw)) return;
+    history.replaceState(null, "", location.pathname + location.search);
+    input.value = raw;
+    void onInput(true);
+  };
+  window.addEventListener("hashchange", openShared);
+  openShared();
 
   const shareUrl = form.dataset.shareUrl ?? location.origin + location.pathname;
   copy?.addEventListener("click", async () => {
@@ -279,6 +308,13 @@ function init() {
     next.hidden = !toCheck.length;
     // One text for every outcome: a post says nothing about the poster's key or address.
     $<HTMLAnchorElement>("kc-share-x")!.href = `https://x.com/intent/post?text=${encodeURIComponent(SHARE_TEXT)}&url=${encodeURIComponent(shareUrl)}`;
+    // Opt-in only, and only for a real address: the address goes after the #, never into the path.
+    const withAddr = address ? shown : "";
+    if (shareAddr) shareAddr.hidden = !withAddr;
+    if (shareAddrPanel) shareAddrPanel.hidden = true;
+    shareAddr?.setAttribute("aria-expanded", "false");
+    const addrLink = $<HTMLAnchorElement>("kc-share-addr-x");
+    if (addrLink) addrLink.href = withAddr ? `https://x.com/intent/post?text=${encodeURIComponent(shareAddrText(v))}&url=${encodeURIComponent(`${shareUrl.replace(/\/$/, "")}/#${encodeURIComponent(withAddr)}`)}` : "#";
     result.hidden = false;
     if (focus) {
       result.focus({ preventScroll: true });
