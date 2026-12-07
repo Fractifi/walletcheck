@@ -251,6 +251,9 @@ async function secretIn(s: string): Promise<Secret | null> {
   // Wallet exports: Sui (suiprivkey1...), Avalanche X/P (PrivateKey-...), Cardano bech32 secret keys (..._sk1, ..._xsk1).
   if (/^suiprivkey1[02-9ac-hj-np-z]{20,}$/i.test(s) || /^PrivateKey-[1-9A-HJ-NP-Za-km-z]{20,}$/.test(s)) return "private-key";
   if (/^[a-z0-9_]+_x?sk1[02-9ac-hj-np-z]{20,}$/.test(s)) return "private-key";
+  // PKCS#8 DER private keys (Hedera portal, HashPack: Ed25519 302e..., ECDSA 3030...) and Aptos (AIP-80).
+  if (/^(0x)?30(2e|30)020100300[57]06[0-9a-f]+04220420[0-9a-f]{64}$/i.test(s)) return "private-key";
+  if (/^(ed25519|secp256k1)-priv-0x[0-9a-f]{64}$/i.test(s)) return "private-key";
   return null;
 }
 

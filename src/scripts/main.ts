@@ -1,7 +1,7 @@
 // DOM wiring for the wallet check. Everything written into the page goes through textContent:
 // explorer answers are data, never markup.
 import { detect, type Detected, type ChainId } from "./detect.ts";
-import { lookup, providersFor, modeFor, CHAIN_NAMES } from "./checks.ts";
+import { lookup, providersFor, modeFor, CHAIN_NAMES, type Observation } from "./checks.ts";
 import { verdictFor, secretVerdict, SHARE_TEXT, STAKE_QUESTION, type Verdict, type Answer } from "./verdict.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
@@ -36,14 +36,16 @@ function init() {
   let chosen: ChainId | null = null;
   // A smart wallet's owners stay on the card while the visitor checks them one by one.
   let owners: string[] = [];
-  let ownersOfSafe = false;
+  // Where the buttons' addresses came from: a smart wallet's owners, a main account, or the account that runs this one.
+  let ownersFrom: "safe" | "main" | "runner" = "main";
   let ownerCheck = false;
+  // The lookup that raised the open question; an answer keeps what it learned.
+  let asked: Observation | null = null;
   // The visitor opened the question themselves: typing must not close it.
   let manualByHand = false;
   // Every input, switch and run takes a number; an answer that comes back after a newer one started is dropped.
   let seq = 0;
   // The run that set the button to "Checking"; only it, or nothing newer, gives the button back.
-  let running = 0;
 
   const showError = (msg: string) => {
     err.textContent = msg;
@@ -95,6 +97,8 @@ function init() {
           chosen = c;
           ++seq;
           idle();
+          asked = null;
+          if (status) status.textContent = "";
           result.hidden = true;
           resetQuestion();
           alt.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String((x as HTMLElement).dataset.chain === c)));
@@ -115,6 +119,7 @@ function init() {
     resetQuestion(manualByHand);
     owners = [];
     ownerCheck = false;
+    asked = null;
     idle();
     if (status) status.textContent = "";
     const d = await detect(input.value);
@@ -155,7 +160,6 @@ function init() {
       describe(d.found);
     }
     const target: Detected = { ...current, chain: chosen ?? current.chain };
-    running = my;
     go.disabled = true;
     go.textContent = answer ? "Working it out" : "Checking";
     try {
@@ -163,10 +167,11 @@ function init() {
       if (my !== seq) return;
       // An owner that never sent a transaction may still have signed for the wallet: not a "no".
       if (obs && ownerCheck && obs.sent === false) obs = { ...obs, sent: null, notes: [...obs.notes, SAFE_OWNER] };
-      const v = verdictFor(target, obs, answer);
+      const v = verdictFor(target, obs, answer, asked ?? undefined);
+      if (!answer) asked = v.ask && obs ? obs : null;
       if (v.next?.length) {
         owners = v.next;
-        ownersOfSafe = !!obs?.contract;
+        ownersFrom = obs?.contract ? "safe" : obs?.keyless ? "runner" : "main";
       }
       const end = tail(target.address);
       render(v, end ? `${CHAIN_NAMES[target.chain]}, address ending ${end}` : `${CHAIN_NAMES[target.chain]} account`, !answer);
@@ -176,8 +181,8 @@ function init() {
         manualOpen.setAttribute("aria-expanded", "true");
       }
     } finally {
-      // A newer run owns the button now; anything else (an edit, a chain switch) leaves it to us.
-      if (running === my) idle();
+      // A newer run owns the button now. An edit, a chain switch or Clear gave it back already.
+      if (my === seq) idle();
     }
   };
 
@@ -207,6 +212,7 @@ function init() {
     chosen = null;
     owners = [];
     ownerCheck = false;
+    asked = null;
     result.hidden = true;
     box.hidden = true;
     who.textContent = "";
@@ -251,14 +257,18 @@ function init() {
         b.type = "button";
         b.className = "btn btn-secondary kc-owner";
         // No address characters on the card: a screenshot must not identify the wallet.
-        b.textContent = !ownersOfSafe && !ownerCheck ? "Check the main account" : toCheck.length > 1 ? `Check owner ${i + 1} of ${toCheck.length}` : "Check the owner";
+        b.textContent =
+          ownersFrom === "safe"
+            ? toCheck.length > 1 ? `Check owner ${i + 1} of ${toCheck.length}` : "Check the owner"
+            : ownersFrom === "runner" ? "Check the account that runs it" : "Check the main account";
         b.setAttribute("aria-label", `${b.textContent}, address ending ${owner.slice(-4)}`);
         b.title = `Address ending ${owner.slice(-4)}`;
         b.addEventListener("click", () => {
           input.value = owner;
           current = null;
           chosen = null;
-          ownerCheck = ownersOfSafe;
+          ownerCheck = ownersFrom === "safe";
+          asked = null;
           resetQuestion();
           showError("");
           void run();

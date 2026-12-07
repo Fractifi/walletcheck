@@ -14,8 +14,7 @@ const title = 'Wallet check: is your public key already on-chain? | Greywick Dig
 const description = 'Paste a public address from any of the 50 largest coins and see if its public key is already on-chain. Runs in your browser. We never see your address.';
 // The card's text. scripts/check.mjs fails if it stops carrying the h1 below.
 const ogAlt = 'Is your public key already on-chain? A free address check by Greywick Digital for the 50 largest coins. It runs in your browser and stores nothing.';
-// The result card's offer. SERVICE_URL stays empty until the post-quantum service page is live;
-// the link appears as soon as it is set. Plain links: nothing about the check goes with them.
+// The result card's offer and the hero's timeline link. Plain links: nothing about the check goes with them.
 const BOOKING_URL = 'https://cal.com/greywick.digital/30min';
 const SERVICE_URL = 'https://greywick.digital/post-quantum';
 const PQ_URL = SERVICE_URL;
@@ -38,7 +37,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
       <div class="page-head page-head--wide">
         <p class="tag">Wallet check</p>
         <h1 class="h1">Is your public key already on-chain?</h1>
-        <p class="kc-why">Leading experts now consider the keys behind Bitcoin, Ethereum and most wallets weaker than previously believed. An attack needs the public key, and a wallet puts it on-chain the first time it sends a payment. No attack on ordinary wallets has been shown. <a class="link-u" href={PQ_URL} target="_blank" rel="noopener">Read the timeline</a></p>
+        <p class="kc-why">Some leading researchers now think the math behind Bitcoin and Ethereum keys is weaker than believed. An attack needs the public key, which most addresses reveal the first time they send and some show from the start. No attack has been shown in public. <a class="link-u" href={PQ_URL} target="_blank" rel="noopener">Read the timeline</a></p>
         <p class="lede">Paste an address from any of the 50 largest coins to see whether its key is public and what to do. It is free, it runs in your browser, and we never see your address.</p>
       </div>
 
@@ -76,7 +75,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
             <p>Greywick Digital helps exchanges, funds and treasury teams plan their move to post-quantum signatures. The first 30-minute evaluation is free.</p>
             <div class="kc-cta-btns">
               <a class="btn btn-primary" href={BOOKING_URL} target="_blank" rel="noopener noreferrer">Book a free security evaluation</a>
-              {SERVICE_URL && <a class="btn btn-secondary" href={SERVICE_URL} target="_blank" rel="noopener">Our post-quantum migration service</a>}
+              <a class="btn btn-secondary" href={SERVICE_URL} target="_blank" rel="noopener">Our post-quantum migration service</a>
             </div>
           </div>
           <div class="kc-share">

@@ -84,7 +84,11 @@ export function secretVerdict(kind: Secret): Verdict {
   return v;
 }
 
-export function verdictFor(d: Detected, obs: Observation | undefined, answer?: Answer): Verdict {
+/**
+ * `asked` is the lookup that raised the question being answered: an answer keeps what it learned
+ * (a Hyperliquid API wallet's main account, for one).
+ */
+export function verdictFor(d: Detected, obs: Observation | undefined, answer?: Answer, asked?: Observation): Verdict {
   const name = CHAIN_NAMES[d.chain];
   const curve = obs?.curve ?? CURVE[d.chain];
   const named = curve === "secp256k1";
@@ -123,7 +127,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
     };
 
   // ---- the address is the key, or the key sits in public state
-  if (mode === "by-design" || (d.chain === "hbar" && obs?.sent === true)) {
+  if (mode === "by-design" || (d.chain === "hbar" && (obs?.sent === true || (!obs && !!answer)))) {
     const taproot = d.kind === "p2tr";
     const mweb = d.kind === "mweb";
     const body = taproot
@@ -133,7 +137,13 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         : d.chain === "xmr"
           ? ["Every Monero output carries a one-time public key, and your address contains your public spend and view keys. No new address or subaddress changes that.", NOT_NAMED("Ed25519")]
           : d.chain === "hbar"
-            ? [...(obs?.notes ?? []), "That is how Hedera works: the key is visible from the day the account is created."]
+            ? [
+                ...(obs?.notes ?? []),
+                "That is how Hedera works: the key is visible from the day the account is created.",
+                ...(obs
+                  ? []
+                  : ["Your answer does not change that. Only an account created by a payment to an EVM address has no key until it first signs. Press Check to see which key this one uses: ECDSA keys are on the curve Drake named, Ed25519 keys are not."]),
+              ]
             : [
                 d.chain === "near"
                   ? "On NEAR, the keys that control an account are stored in public account state, so they are visible to everyone."
@@ -196,12 +206,43 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
 
   // ---- nobody holds a key
   if (obs?.keyless)
-    return obs.next?.length
+    return obs.controlled || obs.next?.length
       ? {
           tone: "info", flag: "No key of its own", title: "Another account's key controls this one.",
-          body: obs.notes, actions: ["Check the account that runs it: its key is the one that matters."], next: obs.next, source,
+          body: obs.notes,
+          actions: [obs.next?.length
+            ? "Check the account that runs it: its key is the one that matters."
+            : "Check the account that runs it: a vault's page on Hyperliquid names its leader."],
+          next: obs.next, source,
         }
       : { tone: "info", flag: "No key", title: "Nobody holds a key for this address.", body: obs.notes, actions: [], source };
+
+  // ---- an answer about a Hyperliquid API wallet: it holds nothing, and its orders are not its own transactions
+  if (answer && asked?.apiWallet) {
+    const main = "Check the main account: its key controls the funds.";
+    if (answer === "yes")
+      return {
+        tone: "bad", flag: "Exposed", title: "From your answer: this API wallet's key is public.",
+        body: [
+          "Every order it placed carries its signature, and anyone can work out the public key from one.",
+          "It holds no funds, but it can trade for the main account until it is revoked.",
+          "This is the curve Drake's warning is about.",
+        ],
+        actions: [CALM, "If you no longer use it, revoke it in Hyperliquid's API settings, and create a new API wallet when you need one.", main, SCAM],
+        next: asked.next, source,
+      };
+    if (answer === "no")
+      return {
+        tone: "ok", flag: "Not exposed", title: "From your answer: this API wallet's key is still hidden.",
+        body: ["An API wallet's key shows only once it signs an order or another action.", "It holds no funds."],
+        actions: [main, SCAM], next: asked.next, source,
+      };
+    return {
+      tone: "info", flag: "Not sure yet", ask: true, question: asked.question, title: "Here is how to find out.",
+      body: ["Its orders do not show as transactions of this address. Open the main account's trade history on Hyperliquid: one order placed through this API wallet means its key is public."],
+      actions: [CALM], next: asked.next, source,
+    };
+  }
 
   // ---- smart contract wallet
   if (obs?.contract)
@@ -275,11 +316,13 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         ...(early
           ? [`One exception: coins mined or received ${d.chain === "btc" || d.chain === "bch" ? "in 2009 and 2010" : `in ${name}'s first years`} often sit in a pay-to-public-key output, which shows the key itself and does not appear in an address lookup. If this key held coins that early, treat it as exposed.`]
           : []),
-        ...(d.chain === "btc" && ["p2pkh", "p2sh", "p2wpkh"].includes(d.kind)
+        ...(d.chain === "btc" && ["p2pkh", "p2sh", "p2wpkh", "p2wsh"].includes(d.kind)
           ? ["If this key held coins before November 2018 and you claimed a fork coin from it (Bitcoin Cash, Bitcoin SV, Bitcoin Gold or another), that claim revealed the key: treat it as exposed."]
           : d.chain === "bch"
             ? ["If this key held coins before November 2020 and you claimed a fork coin from it (Bitcoin SV split off in 2018, eCash in 2020), that claim revealed the key: treat it as exposed."]
-            : []),
+            : d.chain === "ltc"
+              ? ["If this key held litecoin before February 2018 and you claimed Litecoin Cash from it, that claim revealed the key: treat it as exposed."]
+              : []),
         "A key can still leak off-chain: by signing a message or permit with it, by sharing an extended public key (xpub) with an app, or by using the same key on another chain.",
       ],
       actions: [

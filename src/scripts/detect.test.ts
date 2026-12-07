@@ -245,3 +245,9 @@ test("wallet key exports from Sui, Avalanche, Cardano and NEAR are refused; NEAR
   assert.equal(base58Decode(pub64.slice(10))?.length, 64);
   assert.notEqual((await detect(pub64) as { secret?: string }).secret, "private-key");
 });
+
+test("Hedera DER and Aptos private-key exports are refused", async () => {
+  const k = "ab".repeat(32);
+  for (const s of ["302e020100300506032b657004220420" + k, "0x3030020100300706052b8104000a04220420" + k, "ed25519-priv-0x" + k])
+    assert.deepEqual(await detect(s), { ok: false, secret: "private-key" }, s.slice(0, 20));
+});

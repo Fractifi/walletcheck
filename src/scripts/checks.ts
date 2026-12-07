@@ -36,6 +36,10 @@ export interface Observation {
   next?: string[];
   /** The question to ask when public data cannot settle it. */
   question?: string;
+  /** Hyperliquid API wallet: it holds nothing, and its orders are not transactions of its own. */
+  apiWallet?: boolean;
+  /** Another account's key controls this one (a Hyperliquid vault or sub-account). */
+  controlled?: boolean;
 }
 
 export type Mode = "lookup" | "by-design" | "question" | "special";
@@ -305,8 +309,8 @@ async function evm(addr: string): Promise<Observation> {
   const hosts = ["publicnode.com", "api.hyperliquid.xyz"];
   const notes: string[] = [];
   if (core.role === "keyless") {
-    notes.push("On Hyperliquid this is a vault or sub-account. It has no key of its own: the key of the account that runs it controls the funds. Check that address.");
-    return { sent: false, keyless: true, next: core.master ? [core.master] : undefined, notes, source: seen(hosts) };
+    notes.push("On Hyperliquid this is a vault or sub-account. It has no key of its own: the key of the account that runs it controls the funds.");
+    return { sent: false, keyless: true, controlled: true, next: core.master ? [core.master] : undefined, notes, source: seen(hosts) };
   }
 
   // Code decides whether this is a contract, not the nonce: contracts start at nonce 1 (EIP-161).
@@ -331,7 +335,7 @@ async function evm(addr: string): Promise<Observation> {
     // An API wallet signs every order with its own key, but nothing public counts its orders.
     notes.push("On Hyperliquid this is an API wallet. It signs every order it places with its own key, so if it has traded, its key is public. It holds no funds: check the main account's address too.");
     return {
-      sent: null, next: core.master ? [core.master] : undefined, notes, source: seen(hosts),
+      sent: null, apiWallet: true, next: core.master ? [core.master] : undefined, notes, source: seen(hosts),
       question: "Without asking any explorer: has this API wallet ever placed an order or signed any other action on Hyperliquid?",
     };
   }

@@ -147,9 +147,12 @@ test("a Hyperliquid API wallet is 'not sure' and names its main account; a vault
   assert.equal(a.sent, null);
   assert.deepEqual(a.next, [master]);
   assert.doesNotMatch(a.notes.join(" "), /no actions on Hyperliquid/);
+  assert.equal(a.apiWallet, true);
+  assert.match(a.question ?? "", /API wallet/);
   stub({ "*.publicnode.com": rpc("0x0"), "api.hyperliquid.xyz": core("vault") });
   const v = await lookup(evm);
   assert.equal(v.keyless, true);
+  assert.equal(v.controlled, true);
 });
 
 test("an empty nonce ('0x') is not a zero nonce", async () => {
