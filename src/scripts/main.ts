@@ -2,7 +2,7 @@
 // explorer answers are data, never markup.
 import { detect, type Detected, type ChainId } from "./detect.ts";
 import { lookup, providersFor, modeFor, CHAIN_NAMES } from "./checks.ts";
-import { verdictFor, secretVerdict, SHARE_TEXT, type Verdict, type Answer } from "./verdict.ts";
+import { verdictFor, secretVerdict, SHARE_TEXT, STAKE_QUESTION, type Verdict, type Answer } from "./verdict.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
 
@@ -42,6 +42,8 @@ function init() {
   let manualByHand = false;
   // Every input, switch and run takes a number; an answer that comes back after a newer one started is dropped.
   let seq = 0;
+  // The run that set the button to "Checking"; only it, or nothing newer, gives the button back.
+  let running = 0;
 
   const showError = (msg: string) => {
     err.textContent = msg;
@@ -74,6 +76,8 @@ function init() {
 
   const describe = (d: Detected) => {
     disclose(d);
+    // The question a visitor may open by hand must fit the address.
+    if (d.kind === "stake") legend.textContent = STAKE_QUESTION;
     note.hidden = !d.note;
     note.textContent = d.note ?? "";
     alt.replaceChildren();
@@ -90,6 +94,7 @@ function init() {
         b.addEventListener("click", () => {
           chosen = c;
           ++seq;
+          idle();
           result.hidden = true;
           resetQuestion();
           alt.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String((x as HTMLElement).dataset.chain === c)));
@@ -111,10 +116,12 @@ function init() {
     owners = [];
     ownerCheck = false;
     idle();
+    if (status) status.textContent = "";
     const d = await detect(input.value);
     if (my !== seq) return;
     showError("");
     box.hidden = true;
+    who.textContent = "";
     if (d.ok) {
       current = d.found;
       describe(d.found);
@@ -148,6 +155,7 @@ function init() {
       describe(d.found);
     }
     const target: Detected = { ...current, chain: chosen ?? current.chain };
+    running = my;
     go.disabled = true;
     go.textContent = answer ? "Working it out" : "Checking";
     try {
@@ -168,8 +176,8 @@ function init() {
         manualOpen.setAttribute("aria-expanded", "true");
       }
     } finally {
-      // Only the newest run owns the button.
-      if (my === seq) idle();
+      // A newer run owns the button now; anything else (an edit, a chain switch) leaves it to us.
+      if (running === my) idle();
     }
   };
 
@@ -201,6 +209,8 @@ function init() {
     ownerCheck = false;
     result.hidden = true;
     box.hidden = true;
+    who.textContent = "";
+    if (status) status.textContent = "";
     resetQuestion();
     showError("");
     if (copy) copy.textContent = "Copy link";
@@ -231,8 +241,8 @@ function init() {
     $("kc-do")!.replaceChildren(...v.actions.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
     $("kc-do-h")!.hidden = !v.actions.length;
     $("kc-src")!.textContent = v.source ?? "";
-    // The offer sits under a real result, not under a refused secret.
-    $("kc-cta")!.hidden = !address;
+    // The offer sits under a real result: not under a refused secret, and not between a card and its question.
+    $("kc-cta")!.hidden = !address || !!v.ask;
     const next = $("kc-next")!;
     const toCheck = v.next ?? (ownerCheck ? owners : []);
     next.replaceChildren(
@@ -241,7 +251,7 @@ function init() {
         b.type = "button";
         b.className = "btn btn-secondary kc-owner";
         // No address characters on the card: a screenshot must not identify the wallet.
-        b.textContent = toCheck.length > 1 ? `Check owner ${i + 1} of ${toCheck.length}` : "Check the main account";
+        b.textContent = !ownersOfSafe && !ownerCheck ? "Check the main account" : toCheck.length > 1 ? `Check owner ${i + 1} of ${toCheck.length}` : "Check the owner";
         b.setAttribute("aria-label", `${b.textContent}, address ending ${owner.slice(-4)}`);
         b.title = `Address ending ${owner.slice(-4)}`;
         b.addEventListener("click", () => {

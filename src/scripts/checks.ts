@@ -34,6 +34,8 @@ export interface Observation {
   keyless?: boolean;
   /** Addresses whose keys control this one, to check next. */
   next?: string[];
+  /** The question to ask when public data cannot settle it. */
+  question?: string;
 }
 
 export type Mode = "lookup" | "by-design" | "question" | "special";
@@ -328,7 +330,10 @@ async function evm(addr: string): Promise<Observation> {
   if (core.role === "agent") {
     // An API wallet signs every order with its own key, but nothing public counts its orders.
     notes.push("On Hyperliquid this is an API wallet. It signs every order it places with its own key, so if it has traded, its key is public. It holds no funds: check the main account's address too.");
-    return { sent: null, next: core.master ? [core.master] : undefined, notes, source: seen(hosts) };
+    return {
+      sent: null, next: core.master ? [core.master] : undefined, notes, source: seen(hosts),
+      question: "Without asking any explorer: has this API wallet ever placed an order or signed any other action on Hyperliquid?",
+    };
   }
   const unchecked = [...failed, ...(core.role === "unknown" ? ["Hyperliquid's exchange"] : [])];
   if (unchecked.length) {
@@ -336,7 +341,7 @@ async function evm(addr: string): Promise<Observation> {
     return { sent: null, retry: true, notes, source: seen(hosts) };
   }
   notes.push(
-    `No transaction from it on the ${ok.length} chains we checked (${ok.map((r) => r.c.name).join(", ")}), and no actions on Hyperliquid's exchange. A transaction on any other EVM chain (X Layer, zkSync, Scroll, Mantle and others) reveals the same key: if you have used it there, treat it as exposed.`,
+    `No transaction from it on the ${ok.length} chains we checked (${ok.map((r) => r.c.name).join(", ")}), and no actions on Hyperliquid's exchange. A transaction on any other EVM chain (X Layer, ZKsync, Scroll, Mantle and others) reveals the same key: if you have used it there, treat it as exposed.`,
   );
   return { sent: false, notes, source: seen(hosts) };
 }

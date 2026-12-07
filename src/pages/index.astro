@@ -17,7 +17,8 @@ const ogAlt = 'Is your public key already on-chain? A free address check by Grey
 // The result card's offer. SERVICE_URL stays empty until the post-quantum service page is live;
 // the link appears as soon as it is set. Plain links: nothing about the check goes with them.
 const BOOKING_URL = 'https://cal.com/greywick.digital/30min';
-const SERVICE_URL = '';
+const SERVICE_URL = 'https://greywick.digital/post-quantum';
+const PQ_URL = SERVICE_URL;
 const REPO = 'https://github.com/Fractifi/walletcheck';
 const shareUrl = 'https://walletcheck.greywick.digital';
 const DRAKE_1 = 'https://x.com/drakefjustin/status/2128545577956782355';
@@ -37,7 +38,9 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
       <div class="page-head page-head--wide">
         <p class="tag">Wallet check</p>
         <h1 class="h1">Is your public key already on-chain?</h1>
-        <p class="lede">Paste a public address from any of the 50 largest coins. You will see whether the public key behind it is already visible to everyone, and whether you need to do anything. The check runs in your browser. We never see your address.</p>
+        <p class="kc-why">Leading experts now consider the keys behind Bitcoin, Ethereum and most wallets weaker than previously believed. An attack needs the public key, and a wallet puts it on-chain the first time it sends a payment. No attack on ordinary wallets has been shown.</p>
+        <p class="lede">Paste an address from any of the 50 largest coins to see whether its key is already public, and whether you need to do anything. It is free, it runs in your browser, and we never see your address.</p>
+        <p class="kc-more"><a class="link-u" href={PQ_URL} target="_blank" rel="noopener">Why it matters: the December 2026 timeline</a></p>
       </div>
 
       <form class="form-card kc" id="kc-form" novalidate autocomplete="off" data-share-url={shareUrl}>
@@ -70,11 +73,11 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
           <div class="kc-next" id="kc-next" hidden></div>
           <p class="kc-src micro" id="kc-src"></p>
           <div class="kc-cta" id="kc-cta">
-            <p class="kc-cta-h">Responsible for large or shared holdings?</p>
+            <h3 class="h6 kc-cta-h">Responsible for large or shared holdings?</h3>
             <p>Greywick Digital helps exchanges, funds and treasury teams plan their move to post-quantum signatures. The first 30-minute evaluation is free.</p>
             <div class="kc-cta-btns">
               <a class="btn btn-primary" href={BOOKING_URL} target="_blank" rel="noopener noreferrer">Book a free security evaluation</a>
-              {SERVICE_URL && <a class="btn btn-secondary" href={SERVICE_URL}>Read about our post-quantum migration service</a>}
+              {SERVICE_URL && <a class="btn btn-secondary" href={SERVICE_URL} target="_blank" rel="noopener">Our post-quantum migration service</a>}
             </div>
           </div>
           <div class="kc-share">
@@ -117,6 +120,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
         <p>Most addresses hide their public key behind a hash until they first send coins. Some show it from the start. An attacker can only start from a key that is public, so that is the line this page checks. About 6 million bitcoin, 30% of supply, already sat in outputs with a visible key in May 2026, by <a class="link-u" href={GLASSNODE} target="_blank" rel="noopener noreferrer">Glassnode's count</a>.</p>
         <p>Nothing has been shown in public. The attack is unpublished, and Drake calls his estimate of its cost a speculative best guess. On 5 December, <a class="link-u" href={LABS} target="_blank" rel="noopener noreferrer">Anthropic and OpenAI said</a> their researchers had found weaknesses in some of the cryptography that protects the internet, that these are not an immediate threat to the public, and that they are not publishing their methods. They named no curve.</p>
         <p>For people holding coins for others, or holding a lot, Drake's advice is different: stop exposing keys, use a fresh address for every spend, and move within weeks. He suggests 8 to 12.</p>
+        <p>The full timeline, from the US agencies' call on 2 December to the Ethereum Foundation's warning on 6 December, is on <a class="link-u" href={PQ_URL} target="_blank" rel="noopener">our post-quantum migration page</a>.</p>
       </div>
     </div>
   </section>

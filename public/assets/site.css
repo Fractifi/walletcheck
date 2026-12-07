@@ -28,12 +28,16 @@
 .kc-body p, .kc-prose p { margin: 0; font-size: var(--fs-small); line-height: var(--lh-body); color: var(--text-2); }
 .kc-do { display: flex; flex-direction: column; gap: 6px; color: var(--text-2); }
 .kc-src { color: var(--text-3); }
+.kc-why { font-size: clamp(1.0625rem, 0.95rem + 0.6vw, 1.25rem); line-height: 1.45; color: var(--text); max-width: 46rem; margin: 0; }
+.kc-more { margin: 0; }
 .kc-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .kc-next { display: flex; flex-wrap: wrap; gap: 8px; }
 .kc-next[hidden] { display: none; }
 .kc-cta { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--mock-line); border-radius: 12px; }
 .kc-cta[hidden] { display: none; }
-.kc-cta p { margin: 0; }
+.kc-cta p { margin: 0; font-size: var(--fs-small); color: var(--text-2); }
+.kc-cta h3 { margin: 0; }
+.kc-cta-btns .btn { white-space: normal; text-align: center; max-width: 100%; }
 .kc-cta-h { font-weight: 500; color: var(--text); }
 .kc-cta-btns { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 4px; }
 .kc-share { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding-top: 6px; border-top: 1px solid var(--mock-line); }
@@ -48,3 +52,10 @@
 .wc-foot { padding: 48px max(var(--gutter), env(safe-area-inset-left, 0px)) 56px; border-top: 1px solid var(--line-nav); }
 .wc-foot .foot-notes { margin-top: 0; padding: 0; }
 .wc-foot .brand { margin-bottom: 8px; }
+
+/* Phones: one level of padding around the result, not two. */
+@media (max-width: 480px) {
+  .form-card.kc { padding: 24px 16px 28px; }
+  .kc-result { padding: 16px 14px 12px; }
+  .kc-cta { padding: 14px; }
+}

@@ -231,3 +231,17 @@ test("TON raw addresses need workchain 0 or -1", async () => {
   assert.equal((await detect("0:" + "a".repeat(64))).ok, true);
   assert.equal((await detect("12:" + "a".repeat(64))).ok, false);
 });
+
+test("wallet key exports from Sui, Avalanche, Cardano and NEAR are refused; NEAR public keys are not", async () => {
+  const b32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+  const tailOf = (n: number) => Array.from({ length: n }, (_, i) => b32[(i * 7) % 32]).join("");
+  for (const s of ["suiprivkey1" + tailOf(56), "PrivateKey-" + "2".repeat(50), "ed25519_sk1" + tailOf(58), "root_xsk1" + tailOf(100)])
+    assert.deepEqual(await detect(s), { ok: false, secret: "private-key" }, s.slice(0, 14));
+  const padded = "[" + Array.from({ length: 32 }, (_, i) => String(i).padStart(3, "0")).join(",") + "]";
+  assert.deepEqual(await detect(padded), { ok: false, secret: "private-key" });
+  // secp256k1 on NEAR: a 64-byte public key is not a secret.
+  const { base58Decode } = await import("./encoding.ts");
+  const pub64 = "secp256k1:" + "5".repeat(87);
+  assert.equal(base58Decode(pub64.slice(10))?.length, 64);
+  assert.notEqual((await detect(pub64) as { secret?: string }).secret, "private-key");
+});

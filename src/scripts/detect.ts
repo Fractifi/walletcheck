@@ -236,15 +236,21 @@ async function secretIn(s: string): Promise<Secret | null> {
   if (B58.test(s) && s.length >= 86 && s.length <= 90 && base58Decode(s)?.length === 64)
     return "private-key"; // a Solana keypair
   // A Solana keypair file (or any raw key) as a JSON list of 32 or 64 bytes.
-  const bytes = /^\[\s*\d{1,3}(\s*,\s*\d{1,3})*\s*\]$/.test(s) ? (JSON.parse(s) as number[]) : null;
+  // Read the list by hand: JSON.parse would throw on a zero-padded byte such as 007.
+  const bytes = /^\[\s*\d{1,3}(\s*,\s*\d{1,3})*\s*\]$/.test(s) ? s.slice(1, -1).split(",").map((x) => Number(x.trim())) : null;
   if (bytes && (bytes.length === 32 || bytes.length === 64) && bytes.every((b) => b <= 255)) return "private-key";
   // An XRP Ledger secret: s... in the XRP alphabet with a valid checksum (sEd... for Ed25519).
   if (/^s[1-9A-HJ-NP-Za-km-z]{24,34}$/.test(s) && (await base58check(s, XRP_ALPHABET))) return "private-key";
   // A Stellar secret seed: S followed by 55 base32 characters.
   if (/^S[A-Z2-7]{55}$/.test(s)) return "private-key";
-  // NEAR's key format: "ed25519:" or "secp256k1:" with a 64-byte secret (a 32-byte public key falls through).
+  // NEAR's key format. ed25519: a 64-byte secret, a 32-byte public key. secp256k1: the other way round
+  // (a 32- or 96-byte secret, a 64-byte public key). Public keys fall through.
   const near = /^(ed25519|secp256k1):([1-9A-HJ-NP-Za-km-z]+)$/.exec(s);
-  if (near && (base58Decode(near[2])?.length ?? 0) >= 64) return "private-key";
+  const nearLen = near ? (base58Decode(near[2])?.length ?? 0) : 0;
+  if (near && (near[1] === "ed25519" ? nearLen >= 64 : nearLen === 32 || nearLen === 96)) return "private-key";
+  // Wallet exports: Sui (suiprivkey1...), Avalanche X/P (PrivateKey-...), Cardano bech32 secret keys (..._sk1, ..._xsk1).
+  if (/^suiprivkey1[02-9ac-hj-np-z]{20,}$/i.test(s) || /^PrivateKey-[1-9A-HJ-NP-Za-km-z]{20,}$/.test(s)) return "private-key";
+  if (/^[a-z0-9_]+_x?sk1[02-9ac-hj-np-z]{20,}$/.test(s)) return "private-key";
   return null;
 }
 

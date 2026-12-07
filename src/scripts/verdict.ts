@@ -9,6 +9,8 @@ import { CHAIN_NAMES, modeFor, type Observation } from "./checks.ts";
 export type Answer = "yes" | "no" | "unsure";
 export type Tone = "ok" | "bad" | "info";
 
+export const STAKE_QUESTION = "Without asking any explorer: has this stake address ever delegated, voted or withdrawn rewards?";
+
 export interface Verdict {
   tone: Tone;
   flag: string;
@@ -156,7 +158,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
   if (mode === "question" && !answer)
     return {
       tone: "info", flag: "One question", ask: true,
-      question: d.kind === "stake" ? "Without asking any explorer: has this stake address ever delegated, voted or withdrawn rewards?" : undefined,
+      question: d.kind === "stake" ? STAKE_QUESTION : undefined,
       title: "This one is answered by you, not an explorer.",
       body: [
         d.chain === "sui"
@@ -194,10 +196,12 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
 
   // ---- nobody holds a key
   if (obs?.keyless)
-    return {
-      tone: "info", flag: "No key", title: "Nobody holds a key for this address.",
-      body: obs.notes, actions: [], next: obs.next, source,
-    };
+    return obs.next?.length
+      ? {
+          tone: "info", flag: "No key of its own", title: "Another account's key controls this one.",
+          body: obs.notes, actions: ["Check the account that runs it: its key is the one that matters."], next: obs.next, source,
+        }
+      : { tone: "info", flag: "No key", title: "Nobody holds a key for this address.", body: obs.notes, actions: [], source };
 
   // ---- smart contract wallet
   if (obs?.contract)
@@ -225,7 +229,9 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
       // Red only for the curve Drake named, as on the by-design cards.
       tone: named ? "bad" : "info",
       flag: emptyNow ? "Exposed, empty" : "Exposed",
-      title: emptyNow ? "This address revealed its key, but it holds nothing now." : "This address has revealed its public key.",
+      title: !obs
+        ? "From your answer: this address has revealed its public key."
+        : emptyNow ? "This address revealed its key, but it holds nothing now." : "This address has revealed its public key.",
       body: [
         d.chain === "evm"
           ? "It has signed at least once (a transaction or an exchange action), and anyone can work out the public key from a signature. The same key is behind this address on every EVM chain."
@@ -249,7 +255,9 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
     return {
       tone: "ok",
       flag: "Not exposed",
-      title: early
+      title: !obs
+        ? "From your answer: no transaction has revealed its key."
+        : early
         ? obs?.unused ? "No history found for this address." : "No spend found for this address."
         : obs?.unused
           ? "This address has never been used, so its key is not on-chain."
@@ -267,9 +275,11 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         ...(early
           ? [`One exception: coins mined or received ${d.chain === "btc" || d.chain === "bch" ? "in 2009 and 2010" : `in ${name}'s first years`} often sit in a pay-to-public-key output, which shows the key itself and does not appear in an address lookup. If this key held coins that early, treat it as exposed.`]
           : []),
-        ...((d.chain === "btc" && ["p2pkh", "p2sh", "p2wpkh"].includes(d.kind)) || d.chain === "bch"
-          ? ["If this key held coins before November 2018 and you claimed a fork coin from it (Bitcoin SV, Bitcoin Gold, eCash or another), that claim revealed the key: treat it as exposed."]
-          : []),
+        ...(d.chain === "btc" && ["p2pkh", "p2sh", "p2wpkh"].includes(d.kind)
+          ? ["If this key held coins before November 2018 and you claimed a fork coin from it (Bitcoin Cash, Bitcoin SV, Bitcoin Gold or another), that claim revealed the key: treat it as exposed."]
+          : d.chain === "bch"
+            ? ["If this key held coins before November 2020 and you claimed a fork coin from it (Bitcoin SV split off in 2018, eCash in 2020), that claim revealed the key: treat it as exposed."]
+            : []),
         "A key can still leak off-chain: by signing a message or permit with it, by sharing an extended public key (xpub) with an app, or by using the same key on another chain.",
       ],
       actions: [
@@ -287,9 +297,10 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
     tone: "info",
     flag: "Not sure yet",
     ask: true,
+    question: obs?.question,
     title: !obs ? "Here is how to find out." : obs.retry ? "We could not finish the lookup." : "Public data cannot settle this one.",
     body: obs
-      ? [...notes, obs.retry ? "Nothing was stored. Try again in a minute, or answer the question below instead." : "Answer the question below instead."]
+      ? [...notes, obs.retry ? "Nothing was stored. Try again in a minute, or answer the question below instead." : "Answer the question below to settle it."]
       : ["Open the address in your wallet or a block explorer and look for any transaction where it sent coins. One is enough to reveal the key."],
     actions: [CALM],
     next: obs?.next,
