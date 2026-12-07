@@ -5,7 +5,7 @@
 //    has one, so a typo never turns into a lookup of a stranger's address.
 import {
   BTC_ALPHABET, XRP_ALPHABET, base58Decode, base58check, bech32Decode, segwitDecode,
-  cashaddrDecode, eip55, crc16xmodem, base32Decode, base64Decode,
+  cashaddrDecode, cashaddrEncode, eip55, crc16xmodem, base32Decode, base64Decode,
 } from "./encoding.ts";
 
 export type ChainId =
@@ -26,41 +26,63 @@ export interface Detected {
   note?: string;
 }
 
-export type Secret = "seed" | "private-key" | "extended-key";
+export type Secret = "seed" | "private-key" | "extended-key" | "hex64";
 
 export type Detection =
   | { ok: true; found: Detected }
   | { ok: false; secret: Secret }
-  | { ok: false; reason: "empty" | "unknown" | "checksum" };
+  | { ok: false; reason: "empty" | "unknown" | "checksum" | "name" };
 
 const HEX40 = /^0x[0-9a-fA-F]{40}$/;
-const HEX64 = /^(0x)?[0-9a-fA-F]{64}$/;
+const HEX64 = /^0x[0-9a-fA-F]{64}$/;
+const BARE_HEX64 = /^[0-9a-fA-F]{64}$/;
 const B58 = /^[1-9A-HJ-NP-Za-km-z]+$/;
+
+// Invisible characters that ride along when an address is copied from a web page or a chat.
+const ZERO_WIDTH = /[\u200B-\u200D\u2060\uFEFF]/g;
+const WRAPPERS: Record<string, string> = {
+  '"': '"', "'": "'", "`": "`", "(": ")", "[": "]", "<": ">", "\u201C": "\u201D", "\u2018": "\u2019",
+};
+// Payment URIs: BIP-21, EIP-681, Solana Pay, TON transfer links. "(?!:)" keeps a Canton party such as "ripple::1220..." whole.
+const SCHEME = /^(?:(bitcoin|litecoin|dogecoin|zcash|ethereum|tron|solana|xrp|xrpl|ripple):(?!:)|ton:\/\/transfer\/)/i;
+// Names that a naming service resolves to an address. This page has no resolver.
+const NAME = /^([a-z0-9-]+\.)+(eth|sol|crypto|x|nft|wallet|bnb|arb|base|ton)$/i;
+// A recovery-phrase word in any BIP-39 language. Chinese words are one character each.
+const SEED_WORD = /^(\p{L}{2,}|\p{Script=Han})$/u;
 
 const EXT_KEY_PREFIXES = ["xpub", "ypub", "zpub", "Ypub", "Zpub", "tpub", "upub", "vpub", "Ltub", "Mtub", "dgub"];
 const EXT_PRV_PREFIXES = ["xprv", "yprv", "zprv", "Yprv", "Zprv", "tprv", "uprv", "vprv", "Ltpv", "Mtpv", "dgpv"];
 // WIF version bytes: Bitcoin, Litecoin, Dogecoin.
 const WIF_VERSIONS = [0x80, 0xb0, 0x9e];
 
+/** The address inside a paste: without invisible characters, quotes, trailing punctuation or payment-URI parts. */
+export function normalize(raw: string): string {
+  let s = stripTrailing(raw.replace(ZERO_WIDTH, "").trim());
+  const close = WRAPPERS[s[0]];
+  if (close && s.length > 1 && s.endsWith(close)) s = stripTrailing(s.slice(1, -1).trim());
+  const scheme = SCHEME.exec(s);
+  if (scheme) s = s.slice(scheme[0].length);
+  s = s.split("?")[0];
+  // EIP-681: ethereum:[pay-]<address>[@chainId][/function]
+  if (scheme?.[1]?.toLowerCase() === "ethereum") s = s.replace(/^pay-/i, "").split(/[@/]/)[0];
+  if (s.startsWith("0X")) s = "0x" + s.slice(2);
+  return s.trim();
+}
+
+const stripTrailing = (s: string) => s.replace(/[.,;:]+$/, "");
+
 export async function detect(raw: string): Promise<Detection> {
-  const s = raw.trim();
+  const pasted = raw.replace(ZERO_WIDTH, "").trim();
+  if (!pasted) return { ok: false, reason: "empty" };
+  const s = normalize(raw);
+
+  // ---- 1. secrets: in the paste as it came, then in the cleaned-up form, which can only find more
+  const secret = (await secretIn(pasted)) ?? (await secretIn(s));
+  if (secret) return { ok: false, secret };
   if (!s) return { ok: false, reason: "empty" };
 
-  // ---- 1. secrets
-  const words = s.toLowerCase().split(/\s+/);
-  if (words.length >= 12 && words.length <= 24 && words.every((w) => /^[a-z]{3,8}$/.test(w)))
-    return { ok: false, secret: "seed" };
-  if (EXT_PRV_PREFIXES.some((p) => s.startsWith(p)) && s.length > 100) return { ok: false, secret: "private-key" };
-  if (EXT_KEY_PREFIXES.some((p) => s.startsWith(p)) && s.length > 100) return { ok: false, secret: "extended-key" };
-  if (B58.test(s) && (s.length === 51 || s.length === 52)) {
-    const body = await base58check(s);
-    if (body && WIF_VERSIONS.includes(body[0]) && (body.length === 33 || body.length === 34))
-      return { ok: false, secret: "private-key" };
-  }
-  if (B58.test(s) && s.length >= 86 && s.length <= 90 && base58Decode(s)?.length === 64)
-    return { ok: false, secret: "private-key" }; // a Solana keypair
-
   // ---- 2. addresses
+  if (NAME.test(s)) return { ok: false, reason: "name" };
   if (HEX40.test(s)) {
     const body = s.slice(2);
     const mixed = body !== body.toLowerCase() && body !== body.toUpperCase();
@@ -70,19 +92,16 @@ export async function detect(raw: string): Promise<Detection> {
       found: {
         chain: "evm", kind: "account", address: "0x" + body.toLowerCase(),
         label: "Ethereum or another EVM chain (0x)",
-        note: mixed ? undefined : "All lower case, so its checksum cannot be confirmed. Compare it with your wallet character by character.",
+        note: mixed ? undefined : "Single case, so its checksum cannot catch a typo. Check it against your wallet.",
       },
     };
   }
   if (HEX64.test(s)) {
-    // 64 hex digits is also what a raw private key looks like, so this never goes to the network.
-    const sui = s.startsWith("0x");
+    // A private key can have this shape too, so this never goes to the network.
     return {
       ok: true,
       found: {
-        chain: sui ? "sui" : "near", kind: sui ? "account" : "implicit",
-        address: s.toLowerCase(),
-        label: sui ? "Sui (0x, 64 hex digits)" : "NEAR implicit account (64 hex digits)",
+        chain: "sui", kind: "account", address: s.toLowerCase(), label: "Sui (0x, 64 hex digits)",
         note: "A private key has this same shape. If you pasted a private key, it did not leave this page, but treat it as seen and move the funds.",
       },
     };
@@ -103,14 +122,22 @@ export async function detect(raw: string): Promise<Detection> {
     if (!w) return { ok: false, reason: "checksum" };
     return { ok: true, found: btcSegwit("ltc", "Litecoin", w.version, w.program.length, lower) };
   }
-  if (lower.startsWith("bitcoincash:") || /^[qp][02-9ac-hj-np-z]{41}$/.test(lower)) {
+  if (lower.startsWith("bitcoincash:") || /^[qpzr][02-9ac-hj-np-z]{41}$/.test(lower)) {
     const c = cashaddrDecode(s);
     if (!c) return { ok: false, reason: "checksum" };
-    const p2sh = c.type === 1 || c.type === 3;
-    const addr = lower.startsWith("bitcoincash:") ? lower : "bitcoincash:" + lower;
+    if (c.type > 3) return { ok: false, reason: "unknown" };
+    const p2sh = (c.type & 1) === 1;
+    const token = c.type >= 2;
+    const letter = token ? (p2sh ? "r" : "z") : (p2sh ? "p" : "q");
     return {
       ok: true,
-      found: { chain: "bch", kind: p2sh ? "p2sh" : "p2pkh", address: addr, label: `Bitcoin Cash, CashAddr (${p2sh ? "p" : "q"})` },
+      found: {
+        chain: "bch", kind: p2sh ? "p2sh" : "p2pkh",
+        // Explorers index the q/p form only; the token-aware z/r form of the same hash holds the same coins.
+        address: cashaddrEncode("bitcoincash", c.type & 1, c.hash),
+        label: token ? `Bitcoin Cash, token-aware CashAddr (${letter})` : `Bitcoin Cash, CashAddr (${letter})`,
+        note: token ? "Looked up as its standard q/p form, which holds the same coins." : undefined,
+      },
     };
   }
   if (lower.startsWith("addr1") || lower.startsWith("stake1")) {
@@ -151,11 +178,8 @@ export async function detect(raw: string): Promise<Detection> {
     return { ok: true, found: { chain: "canton", kind: "party", address: s, label: "Canton Network party ID" } };
   if (/^-?\d+:[0-9a-fA-F]{64}$/.test(s))
     return { ok: true, found: { chain: "ton", kind: "raw", address: s.toLowerCase(), label: "TON raw address" } };
-  if (/^[A-Za-z0-9_-]{48}$/.test(s) || /^[A-Za-z0-9+/]{48}$/.test(s)) {
-    const b = base64Decode(s);
-    if (b && b.length === 36 && (crc16xmodem(b.slice(0, 34)) === ((b[34] << 8) | b[35])))
-      return { ok: true, found: { chain: "ton", kind: "user-friendly", address: s, label: "TON address" } };
-  }
+  if (tonFriendly(s))
+    return { ok: true, found: { chain: "ton", kind: "user-friendly", address: s, label: "TON address" } };
   if (/^G[A-Z2-7]{55}$/.test(s)) {
     const b = base32Decode(s);
     if (!b || b.length !== 35 || b[0] !== 6 << 3 || crc16xmodem(b.slice(0, 33)) !== (b[33] | (b[34] << 8)))
@@ -197,6 +221,40 @@ export async function detect(raw: string): Promise<Detection> {
     if (body === null && s.length >= 25 && s.length <= 35 && /^[13LMDA9tTr]/.test(s)) return { ok: false, reason: "checksum" };
   }
   return { ok: false, reason: "unknown" };
+}
+
+async function secretIn(s: string): Promise<Secret | null> {
+  if (isSeed(s)) return "seed";
+  // MetaMask exports a private key as 64 hex digits without 0x. A NEAR implicit account looks the same; the key wins.
+  if (BARE_HEX64.test(s)) return "hex64";
+  if (EXT_PRV_PREFIXES.some((p) => s.startsWith(p)) && s.length > 100) return "private-key";
+  if (EXT_KEY_PREFIXES.some((p) => s.startsWith(p)) && s.length > 100) return "extended-key";
+  if (B58.test(s) && (s.length === 51 || s.length === 52)) {
+    const body = await base58check(s);
+    if (body && WIF_VERSIONS.includes(body[0]) && (body.length === 33 || body.length === 34)) return "private-key";
+  }
+  if (B58.test(s) && s.length >= 86 && s.length <= 90 && base58Decode(s)?.length === 64)
+    return "private-key"; // a Solana keypair
+  return null;
+}
+
+/** 11 to 25 words in any language, however the wallet listed them: numbered, one per line, comma-separated. */
+function isSeed(s: string): boolean {
+  // NFC: an accented or kana word pasted in decomposed form carries combining marks, which are not letters.
+  const words = s.normalize("NFC").split(/[\s,;]+/u)
+    .map((w) => w.replace(/^\d+[.):]?/u, "")) // list numbers: "1.", "1)", "01", also "1.word"
+    .filter(Boolean);
+  const last = words.length - 1;
+  if (last >= 0) words[last] = words[last].replace(/\.$/u, "");
+  return words.length >= 11 && words.length <= 25 && words.every((w) => SEED_WORD.test(w));
+}
+
+/** TON user-friendly form: tag 0x11 or 0x51 (no 0x80 testnet flag), workchain 0 or -1, CRC16. */
+function tonFriendly(s: string): boolean {
+  if (!/^[A-Za-z0-9_-]{48}$/.test(s) && !/^[A-Za-z0-9+/]{48}$/.test(s)) return false;
+  const b = base64Decode(s);
+  return !!b && b.length === 36 && (b[0] & 0x3f) === 0x11 && !(b[0] & 0x80) && (b[1] === 0x00 || b[1] === 0xff) &&
+    crc16xmodem(b.slice(0, 34)) === ((b[34] << 8) | b[35]);
 }
 
 function btcSegwit(chain: "btc" | "ltc", name: string, version: number, len: number, address: string): Detected {

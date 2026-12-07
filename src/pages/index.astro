@@ -39,9 +39,9 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
       <form class="form-card kc" id="kc-form" novalidate autocomplete="off" data-share-url={shareUrl}>
         <div class="field" id="kc-field">
           <label class="lbl" for="kc-input">Public address</label>
-          <input class="input mono" id="kc-input" name="address" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="bc1q..., 0x..., T..., r..., or any address you receive coins at" />
+          <input class="input mono" id="kc-input" aria-describedby="kc-err kc-hint" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="bc1q..., 0x..., T..., r..., or any address you receive coins at" />
           <p class="err" id="kc-err" role="alert"></p>
-          <p class="hint">Only paste an address you receive coins at. No honest site asks for your recovery phrase or private key, and this one never will.</p>
+          <p class="hint" id="kc-hint">Only paste an address you receive coins at. No honest site asks for your recovery phrase or private key, and this one never will.</p>
         </div>
         <div class="kc-detect" id="kc-detect" hidden>
           <p class="kc-line"><span class="micro">Recognized as</span> <span id="kc-label"></span></p>
@@ -51,17 +51,10 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
         </div>
         <div class="btns">
           <button class="btn btn-primary" type="submit" id="kc-go">Check address</button>
-          <button class="btn btn-secondary" type="button" id="kc-manual-open">Answer one question instead</button>
+          <button class="btn btn-secondary" type="button" id="kc-manual-open" aria-expanded="false" aria-controls="kc-manual">Answer one question instead</button>
         </div>
 
-        <fieldset class="choices kc-manual" id="kc-manual" hidden>
-          <legend>Without asking any explorer: has this address ever sent coins or signed a transaction?</legend>
-          <label class="choice"><input type="radio" name="kc-sent" value="yes" /> Yes</label>
-          <label class="choice"><input type="radio" name="kc-sent" value="no" /> No, it has only received</label>
-          <label class="choice"><input type="radio" name="kc-sent" value="unsure" /> I am not sure</label>
-        </fieldset>
-
-        <div class="kc-result" id="kc-result" hidden tabindex="-1" aria-live="polite">
+        <div class="kc-result" id="kc-result" hidden tabindex="-1">
           <div class="kc-res-head">
             <p class="micro mono" id="kc-res-addr"></p>
             <span class="flag" id="kc-flag"></span>
@@ -78,6 +71,13 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
             <button class="btn-link" type="button" id="kc-clear">Check another address</button>
           </div>
         </div>
+
+        <fieldset class="choices kc-manual" id="kc-manual" hidden>
+          <legend>Without asking any explorer: has this address ever sent coins or signed a transaction?</legend>
+          <label class="choice"><input type="radio" name="kc-sent" value="yes" /> Yes</label>
+          <label class="choice"><input type="radio" name="kc-sent" value="no" /> No, it has only received</label>
+          <label class="choice"><input type="radio" name="kc-sent" value="unsure" /> I am not sure</label>
+        </fieldset>
       </form>
       <!-- No action, no method: an address never becomes part of a URL, so it never reaches
            our server logs, the browser history or a referrer. -->
@@ -163,7 +163,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
       </div>
       <div class="kc-prose" data-rv>
         <ul class="bullets kc-list">
-          <li>The check runs in your browser. Your address is never sent to our servers, never put in a link and never saved.</li>
+          <li>The check runs in your browser. Your address is never sent to our servers, never put in a link and never saved. Like any website, our host logs your IP address when this page loads.</li>
           <li>To look an address up, your browser asks one public block explorer directly, and the page names it before you press the button. That explorer sees your IP address and the address, as it would if you visited it yourself. Use a VPN or Tor if that matters to you.</li>
           <li>This page loads no analytics, no advertising pixel and no tracker, and sets no cookies. Its Content-Security-Policy header lets your browser connect only to the explorers it names. You can read that header in your browser's developer tools.</li>
           <li>Rather not ask any explorer? Use <em>Answer one question instead</em>. The answer is worked out on this page.</li>

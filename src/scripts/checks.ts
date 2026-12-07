@@ -3,7 +3,7 @@
 // origin, keyless). vercel.json's Content-Security-Policy lists exactly
 // the hosts named here (src/scripts/csp.test.ts checks): add one in both places.
 import type { ChainId, Detected } from "./detect.ts";
-import { base58check, base58checkEncode, segwitDecode, segwitEncode } from "./encoding.ts";
+import { base58check, base58checkEncode, cashaddrDecode, segwitDecode, segwitEncode } from "./encoding.ts";
 import { getJson, postJson, LookupError } from "./net.ts";
 
 export const CHAIN_NAMES: Record<ChainId, string> = {
@@ -50,7 +50,7 @@ export function modeFor(d: Detected): Mode {
 }
 
 // One provider covers every EVM chain below, so each check adds one third party, not twelve.
-const EVM_CHAINS: { name: string; host: string; id: number }[] = [
+export const EVM_CHAINS: { name: string; host: string; id: number }[] = [
   { name: "Ethereum", host: "ethereum-rpc.publicnode.com", id: 1 },
   { name: "BNB Smart Chain", host: "bsc-rpc.publicnode.com", id: 56 },
   { name: "Base", host: "base-rpc.publicnode.com", id: 8453 },
@@ -70,7 +70,7 @@ export const EVM_CHAIN_NAMES = EVM_CHAINS.map((c) => c.name);
 export function providersFor(d: Detected): string[] {
   if (modeFor(d) !== "lookup") return [];
   switch (d.chain) {
-    case "btc": return ["mempool.space"];
+    case "btc": return d.kind === "p2pkh" || d.kind === "p2sh" || d.kind === "p2wpkh" ? ["mempool.space", "api.haskoin.com"] : ["mempool.space"];
     case "ltc": return ["litecoinspace.org"];
     case "doge": return ["api.blockcypher.com"];
     case "bch": return ["api.haskoin.com"];
@@ -86,6 +86,13 @@ export function providersFor(d: Detected): string[] {
   }
 }
 
+/** A field the verdict depends on must be a number; anything else is "could not tell", never "no". */
+function num(v: unknown, host: string): number {
+  const n = typeof v === "string" && /^-?\d+$/.test(v) ? Number(v) : v;
+  if (typeof n !== "number" || !Number.isFinite(n)) throw new LookupError(`${host} gave an answer we could not read`);
+  return n;
+}
+
 const BURN = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead"]);
 const seen = (hosts: string[]) => `Looked up just now on ${hosts.join(" and ")}, from your browser.`;
 
@@ -99,7 +106,7 @@ export async function lookup(d: Detected): Promise<Observation> {
       case "doge":
         return await blockcypherDoge(d.address);
       case "bch":
-        return await haskoinBch(d.address);
+        return await haskoinBch(d);
       case "zec":
         return await zelcoreZec(d.address);
       case "evm":
@@ -148,47 +155,96 @@ async function esplora(d: Detected, base: string, hrp: "bc" | "ltc"): Promise<Ob
   const host = new URL(base).host;
   const twin = d.chain === "btc" || d.chain === "ltc" ? await twinOf(d, hrp) : null;
   const addrs = [d.address, ...(twin ? [twin] : [])];
-  const res = (await Promise.all(addrs.map((a) => getJson(`${base}/address/${a}`)))) as EsploraAddr[];
+  // Bitcoin and Bitcoin Cash share every key from before the August 2017 split: a spend on the
+  // Bitcoin Cash side reveals the key on Bitcoin too.
+  const legacy = d.chain === "btc" ? (d.kind === "p2wpkh" ? twin : d.kind === "p2pkh" || d.kind === "p2sh" ? d.address : null) : null;
+  const forkSide = legacy ? haskoin("bch", legacy).then(spentAt, () => null) : Promise.resolve(false);
+  const res = (await Promise.all(addrs.map((a) => getJson(`${base}/address/${a}`)))) as Partial<EsploraAddr>[];
   let spent = 0, txs = 0, bal = 0;
   for (const r of res)
-    for (const s of [r.chain_stats, r.mempool_stats]) {
-      spent += s.spent_txo_count;
-      txs += s.tx_count;
-      bal += s.funded_txo_sum - s.spent_txo_sum;
+    for (const st of [r.chain_stats, r.mempool_stats]) {
+      const f = (st ?? {}) as Partial<EsploraStats>;
+      spent += num(f.spent_txo_count, host);
+      txs += num(f.tx_count, host);
+      bal += num(f.funded_txo_sum, host) - num(f.spent_txo_sum, host);
     }
   const notes: string[] = [];
   if (twin) notes.push(`We also checked the ${d.kind === "p2wpkh" ? "legacy (1... or L...)" : "native SegWit"} form of the same key.`);
   if (d.kind === "p2sh" || d.kind === "p2wsh")
-    notes.push("This is a script address. If it is a multisig, its first spend revealed every cosigner's key, not just the ones that signed.");
-  return { sent: spent > 0, holds: bal > 0, unused: txs === 0, notes, source: seen([host]) };
+    notes.push(
+      spent > 0
+        ? "This is a script address. If it is a multisig, its first spend revealed every cosigner's key, not just the ones that signed."
+        : "This is a script address. If it is a multisig, its first spend will reveal every cosigner's key, not just the ones that sign.",
+    );
+  const fork = await forkSide;
+  const hosts = legacy ? [host, "api.haskoin.com"] : [host];
+  if (spent > 0) return { sent: true, holds: bal > 0, unused: false, notes, source: seen(hosts) };
+  if (fork === true) {
+    notes.push("Its Bitcoin Cash side has been spent, and that revealed the key on Bitcoin too.");
+    return { sent: true, holds: bal > 0, unused: false, notes, source: seen(hosts) };
+  }
+  if (fork === null) {
+    notes.push("Bitcoin Cash coins at the same key could not be checked (api.haskoin.com did not answer), so we cannot tell yet. Try again in a minute.");
+    return { sent: null, holds: bal > 0, notes, source: seen(hosts) };
+  }
+  return { sent: false, holds: bal > 0, unused: txs === 0, notes, source: seen(hosts) };
 }
 
 // ---------------------------------------------------------------- Dogecoin, Bitcoin Cash, Zcash
 
 async function blockcypherDoge(a: string): Promise<Observation> {
-  const r = (await getJson(`https://api.blockcypher.com/v1/doge/main/addrs/${a}/balance`)) as
-    { total_sent: number; unconfirmed_balance: number; n_tx: number; final_balance: number };
+  const h = "api.blockcypher.com";
+  const r = (await getJson(`https://api.blockcypher.com/v1/doge/main/addrs/${a}/balance`)) as Record<string, unknown>;
   return {
-    sent: r.total_sent > 0 || r.unconfirmed_balance < 0, holds: r.final_balance > 0, unused: r.n_tx === 0,
+    sent: num(r.total_sent, h) > 0 || num(r.unconfirmed_balance, h) < 0, holds: num(r.final_balance, h) > 0, unused: num(r.n_tx, h) === 0,
     notes: [], source: seen(["api.blockcypher.com"]),
   };
 }
 
-async function haskoinBch(a: string): Promise<Observation> {
-  const r = (await getJson(`https://api.haskoin.com/bch/address/${a}/balance`)) as
-    { received: number; confirmed: number; unconfirmed: number; txs: number };
-  return {
-    sent: r.received > r.confirmed + r.unconfirmed, holds: r.confirmed + r.unconfirmed > 0, unused: r.txs === 0,
-    notes: ["Coins that sat at a key before the August 2017 split exist on both Bitcoin and Bitcoin Cash. A spend on either chain revealed the key for both."],
-    source: seen(["api.haskoin.com"]),
-  };
+interface HaskoinBalance { received: number; confirmed: number; unconfirmed: number; txs: number }
+
+async function haskoin(net: "btc" | "bch", a: string): Promise<HaskoinBalance> {
+  const h = "api.haskoin.com";
+  const r = (await getJson(`https://api.haskoin.com/${net}/address/${a}/balance`)) as Record<string, unknown>;
+  return { received: num(r.received, h), confirmed: num(r.confirmed, h), unconfirmed: num(r.unconfirmed, h), txs: num(r.txs, h) };
+}
+
+/** Coins left the address: what it received is more than what it still holds. */
+const spentAt = (b: HaskoinBalance) => b.received > b.confirmed + b.unconfirmed;
+
+/** The legacy (1... or 3...) form of a Bitcoin Cash address, which is also its Bitcoin address. */
+async function legacyOfBch(a: string): Promise<string | null> {
+  if (/^[13]/.test(a)) return a;
+  const c = cashaddrDecode(a.includes(":") ? a : `bitcoincash:${a}`);
+  if (!c || c.hash.length !== 20 || (c.type !== 0 && c.type !== 1)) return null;
+  return base58checkEncode(new Uint8Array([c.type === 0 ? 0x00 : 0x05, ...c.hash]));
+}
+
+async function haskoinBch(d: Detected): Promise<Observation> {
+  const legacy = await legacyOfBch(d.address);
+  const btcSide = legacy ? haskoin("btc", legacy).then(spentAt, () => null) : Promise.resolve(null);
+  const b = await haskoin("bch", d.address);
+  const notes = ["Coins that sat at a key before the August 2017 split exist on both Bitcoin and Bitcoin Cash. A spend on either chain revealed the key for both."];
+  const source = seen(["api.haskoin.com"]);
+  const holds = b.confirmed + b.unconfirmed > 0;
+  if (spentAt(b)) return { sent: true, holds, notes, source };
+  const other = await btcSide;
+  if (other === true) {
+    notes.push("It has been spent on the Bitcoin side, which revealed the key here too.");
+    return { sent: true, holds, notes, source };
+  }
+  if (other === null) {
+    notes.push("The Bitcoin side of the same key could not be checked, so we cannot tell yet. Try again in a minute.");
+    return { sent: null, holds, notes, source };
+  }
+  return { sent: false, holds, unused: b.txs === 0, notes, source };
 }
 
 async function zelcoreZec(a: string): Promise<Observation> {
-  const r = (await getJson(`https://explorer.zec.zelcore.io/api/addr/${a}?noTxList=1`)) as
-    { totalSentSat: number; unconfirmedBalanceSat: number; txApperances: number; balanceSat: number };
+  const h = "explorer.zec.zelcore.io";
+  const r = (await getJson(`https://explorer.zec.zelcore.io/api/addr/${a}?noTxList=1`)) as Record<string, unknown>;
   return {
-    sent: r.totalSentSat > 0 || r.unconfirmedBalanceSat < 0, holds: r.balanceSat > 0, unused: r.txApperances === 0,
+    sent: num(r.totalSentSat, h) > 0 || num(r.unconfirmedBalanceSat, h) < 0, holds: num(r.balanceSat, h) > 0, unused: num(r.txApperances, h) === 0,
     notes: [], source: seen(["explorer.zec.zelcore.io"]),
   };
 }
@@ -196,6 +252,10 @@ async function zelcoreZec(a: string): Promise<Observation> {
 // ---------------------------------------------------------------- EVM chains
 
 interface RpcReply { id: number; result?: string; error?: { message?: string } }
+
+const HEX = /^0x[0-9a-f]*$/i;
+/** EIP-7702: an account that delegates to code keeps its own key; its code is 0xef0100 + a 20-byte address. */
+const isDelegation = (code: string) => code.startsWith("0xef0100") && code.length === 2 + 46;
 
 async function evm(addr: string): Promise<Observation> {
   if (BURN.has(addr))
@@ -210,30 +270,30 @@ async function evm(addr: string): Promise<Observation> {
     EVM_CHAINS.map(async (c) => {
       try {
         const r = (await postJson(`https://${c.host}`, calls(addr))) as RpcReply[];
-        const get = (id: number) => r.find((x) => x.id === id)?.result;
-        if (parseInt(get(1) ?? "", 16) !== c.id) return { c, ok: false as const };
-        return { c, ok: true as const, nonce: parseInt(get(2) ?? "0x0", 16), code: (get(3) ?? "0x").toLowerCase() };
+        // A chain counts only if all three answers are there: a missing nonce is not a zero nonce.
+        const get = (id: number) => {
+          const v = Array.isArray(r) ? r.find((x) => x.id === id)?.result : undefined;
+          return typeof v === "string" && HEX.test(v) ? v : null;
+        };
+        const [id, nonce, code] = [get(1), get(2), get(3)];
+        if (id === null || nonce === null || code === null || parseInt(id, 16) !== c.id) return { c, ok: false as const };
+        return { c, ok: true as const, nonce: parseInt(nonce, 16), code: code.toLowerCase() };
       } catch {
         return { c, ok: false as const };
       }
     }),
   );
-  const ok = results.filter((r) => r.ok);
+  const ok = results.flatMap((r) => (r.ok ? [r] : []));
   const failed = results.filter((r) => !r.ok).map((r) => r.c.name);
   if (!ok.length) throw new LookupError("publicnode.com did not answer for any chain");
   const core = await hyperCore;
   const hosts = ["publicnode.com", "api.hyperliquid.xyz"];
-
   const notes: string[] = [];
-  if (failed.length) notes.push(`${failed.join(", ")} did not answer, so the result covers the other ${ok.length} chains.`);
-  if (core === "signed") notes.push("It has signed actions on Hyperliquid's exchange (trades, transfers or withdrawals), and every one carries its signature.");
-  if (core === "unknown") notes.push("Hyperliquid's exchange did not answer, so trading there is not covered by this result.");
   if (core === "agent") notes.push("On Hyperliquid this is an API wallet: it trades for a main account but holds no funds. Check the main account's address too.");
-  const delegated = ok.some((r) => r.ok && r.code.startsWith("0xef0100") && r.code.length === 2 + 46);
-  const contract = ok.find((r) => r.ok && r.code !== "0x" && !(r.code.startsWith("0xef0100") && r.code.length === 2 + 46));
-  const sentOn = ok.filter((r) => r.ok && r.nonce > 0).map((r) => r.c.name);
 
-  if (contract && contract.ok && !sentOn.length && !delegated && core !== "signed") {
+  // Code decides whether this is a contract, not the nonce: contracts start at nonce 1 (EIP-161).
+  const contract = ok.find((r) => r.code !== "0x" && !isDelegation(r.code));
+  if (contract) {
     const owners = await safeOwners(contract.c.host, addr).catch(() => []);
     notes.push(
       owners.length
@@ -242,14 +302,25 @@ async function evm(addr: string): Promise<Observation> {
     );
     return { sent: null, contract: { owners }, notes, source: seen(hosts) };
   }
+  const delegated = ok.some((r) => isDelegation(r.code));
+  const sentOn = ok.filter((r) => r.nonce > 0).map((r) => r.c.name);
   if (delegated) notes.push("This account delegates to a smart account (EIP-7702). Setting that up meant signing with its key, so the key is public.");
+  if (core === "signed") notes.push("It has signed actions on Hyperliquid's exchange (trades, transfers or withdrawals), and every one carries its signature.");
   if (sentOn.length) notes.push(`Sent at least one transaction on ${sentOn.join(", ")}.`);
-  else
-    notes.push(
-      `No transaction sent from it on the ${ok.length} chains we checked (${ok.map((r) => r.c.name).join(", ")}). Signing a token permit, a marketplace listing or a gasless transfer can still reveal the key without a transaction of your own; this check cannot see those.`,
-    );
-  return { sent: sentOn.length > 0 || delegated || core === "signed", notes, source: seen(hosts) };
+  if (sentOn.length || delegated || core === "signed") return { sent: true, notes, source: seen(hosts) };
+
+  const unchecked = [...failed, ...(core === "unknown" ? ["Hyperliquid's exchange"] : [])];
+  if (unchecked.length) {
+    notes.push(`Nothing sent on the ${ok.length} chains that answered, but ${listOf(unchecked)} did not answer, so we cannot tell yet. Try again in a minute.`);
+    return { sent: null, notes, source: seen(hosts) };
+  }
+  notes.push(
+    `No transaction sent from it on the ${ok.length} chains we checked (${ok.map((r) => r.c.name).join(", ")}), and no actions on Hyperliquid's exchange. Signing a token permit, a marketplace listing or a gasless transfer can still reveal the key without a transaction of your own; this check cannot see those.`,
+  );
+  return { sent: false, notes, source: seen(hosts) };
 }
+
+const listOf = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 /**
  * Hyperliquid's exchange (HyperCore) uses the same 0x key. Every action on it is signed and
@@ -261,7 +332,8 @@ async function hyperliquid(addr: string): Promise<"signed" | "none" | "agent" | 
   try {
     const role = ((await postJson(info, { type: "userRole", user: addr })) as { role?: string }).role;
     if (role === "agent") return "agent";
-    if (role !== "user") return "none";
+    if (role === "missing" || role === "vault" || role === "subAccount") return "none";
+    if (role !== "user") return "unknown";
     const used = ((await postJson(info, { type: "userRateLimit", user: addr })) as { nRequestsUsed?: number }).nRequestsUsed;
     return typeof used !== "number" ? "unknown" : used > 0 ? "signed" : "none";
   } catch {
@@ -319,14 +391,16 @@ async function xrpl(a: string): Promise<Observation> {
   const ed = !!own?.tx_json?.SigningPubKey?.toUpperCase().startsWith("ED");
   if (ed) notes.push("This account signs with an Ed25519 key, not secp256k1.");
   const curve = ed ? "Ed25519" : undefined;
-  if (res.error === "actNotFound")
+  if (res.error === "actNotFound") {
+    if (!own && txs.length >= 20) throw new LookupError("xrplcluster.com has more history than we read");
     return { sent: !!own, unused: !own, notes, source: seen(["xrplcluster.com"]), curve };
+  }
 
   let S0: number | undefined;
   for (const t of txs)
     for (const n of t.meta?.AffectedNodes ?? []) {
       const c = n.CreatedNode;
-      if (c?.LedgerEntryType === "AccountRoot" && c.NewFields?.Account === a) S0 = c.NewFields.Sequence;
+      if (S0 === undefined && c?.LedgerEntryType === "AccountRoot" && c.NewFields?.Account === a) S0 = c.NewFields.Sequence;
     }
   if (S0 === undefined) {
     if ((txr.result.ledger_index_min ?? Infinity) > 32570) throw new LookupError("xrplcluster.com could not show full history");
@@ -345,21 +419,27 @@ async function ton(a: string): Promise<Observation> {
   const state = r.result.account_state;
   if (state === "active" || state === "frozen")
     return { sent: true, notes: ["The wallet contract is deployed, and its public key is stored in its on-chain data."], source: seen(["toncenter.com"]) };
+  if (state !== "uninitialized") throw new LookupError(`toncenter.com reported an account state we do not know (${state.slice(0, 20)})`);
   return { sent: false, notes: ["The wallet contract has not been deployed yet, so only a hash of its key is public. Its first outgoing transfer deploys it."], source: seen(["toncenter.com"]) };
 }
 
 async function hedera(a: string): Promise<Observation> {
   const r = (await getJson(`https://mainnet-public.mirrornode.hedera.com/api/v1/accounts/${a}?transactions=false`)) as
-    { key?: { _type?: string } | null };
+    { key?: { _type?: string } | null; evm_address?: string };
+  if (!("key" in r)) throw new LookupError("mainnet-public.mirrornode.hedera.com gave no key field");
   const t = r.key?._type;
   if (!r.key)
-    return { sent: false, notes: ["This account has no key yet (a hollow account). Its first transaction will publish it."], source: seen(["mainnet-public.mirrornode.hedera.com"]) };
+    return /^0x0{24}/.test(r.evm_address ?? "")
+      ? { sent: false, notes: ["This is a system account with no key, so there is nothing to protect."], source: seen(["mainnet-public.mirrornode.hedera.com"]) }
+      : { sent: false, notes: ["This account has no key yet (a hollow account). Its first transaction will publish it."], source: seen(["mainnet-public.mirrornode.hedera.com"]) };
   const kind = t === "ECDSA_SECP256K1" ? "a secp256k1 key, the curve Drake named" : t === "ED25519" ? "an Ed25519 key" : "a key list";
   const curve = t === "ECDSA_SECP256K1" ? "secp256k1" : t === "ED25519" ? "Ed25519" : undefined;
   return { sent: true, notes: [`Hedera stores every account's key in public state. This one uses ${kind}.`], source: seen(["mainnet-public.mirrornode.hedera.com"]), curve };
 }
 
 // ---------------------------------------------------------------- Avalanche X/P, Cronos POS
+
+const AVAX_PAGES = 10;
 
 interface AvaxUtxo { addresses?: string[]; consumingTxHash?: string; threshold?: number }
 
@@ -369,10 +449,11 @@ async function avalancheXP(a: string): Promise<Observation> {
   let partial = false;
   for (const chain of ["x-chain", "p-chain"]) {
     let token: string | undefined;
-    for (let page = 0; page < 3; page++) {
+    for (let page = 0; page < AVAX_PAGES; page++) {
       const url = `https://data-api.avax.network/v1/networks/mainnet/blockchains/${chain}/utxos?addresses=${bare}&includeSpent=true&pageSize=100${token ? `&pageToken=${encodeURIComponent(token)}` : ""}`;
       const r = (await getJson(url)) as { utxos?: AvaxUtxo[]; nextPageToken?: string };
-      for (const u of r.utxos ?? []) {
+      if (!Array.isArray(r.utxos)) throw new LookupError("data-api.avax.network gave no outputs list");
+      for (const u of r.utxos) {
         if (!u.consumingTxHash) continue;
         const single = (u.threshold ?? 1) === 1 && (u.addresses ?? []).length === 1;
         if (single) return { sent: true, notes: [], source: seen(["data-api.avax.network"]) };
@@ -380,18 +461,21 @@ async function avalancheXP(a: string): Promise<Observation> {
       }
       token = r.nextPageToken;
       if (!token) break;
-      if (page === 2) partial = true;
+      if (page === AVAX_PAGES - 1) partial = true;
     }
   }
   if (multisigOnly) return { sent: null, notes: ["Only multisig outputs were spent, and a multisig spend need not use every key."], source: seen(["data-api.avax.network"]) };
-  return { sent: false, notes: partial ? ["The address has many outputs; we read the first 300 on each chain."] : [], source: seen(["data-api.avax.network"]) };
+  if (partial)
+    return { sent: null, notes: [`The address has more than ${AVAX_PAGES * 100} outputs on a chain and none we read was spent, so we cannot tell.`], source: seen(["data-api.avax.network"]) };
+  return { sent: false, notes: [], source: seen(["data-api.avax.network"]) };
 }
 
 async function cronosPos(a: string): Promise<Observation> {
   try {
     const r = (await getJson(`https://cronos-pos-rest.publicnode.com/cosmos/auth/v1beta1/accounts/${a}`)) as
       { account?: { pub_key?: unknown; base_vesting_account?: { base_account?: { pub_key?: unknown } } } };
-    const pk = r.account?.pub_key ?? r.account?.base_vesting_account?.base_account?.pub_key ?? null;
+    if (!r.account) throw new LookupError("cronos-pos-rest.publicnode.com gave no account");
+    const pk = r.account.pub_key ?? r.account.base_vesting_account?.base_account?.pub_key ?? null;
     return { sent: pk !== null, notes: [], source: seen(["cronos-pos-rest.publicnode.com"]) };
   } catch (e) {
     if (e instanceof LookupError && / 404$/.test(e.message))

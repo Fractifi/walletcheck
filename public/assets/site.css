@@ -9,7 +9,7 @@
 .foot-notes p { margin: 0; max-width: 760px; font-size: var(--fs-small); line-height: var(--lh-body); letter-spacing: var(--ls-body); color: var(--text-3); }
 /* ---- The wallet check. The form card is the kit's; these are the parts it has no piece for. */
 .kc { max-width: 760px; width: 100%; }
-.kc .input { font-size: 15px; }
+.kc .input { font-size: 16px; }
 .kc-detect { display: flex; flex-direction: column; gap: 6px; }
 .kc-detect[hidden], .kc-result[hidden], .kc-manual[hidden], .kc-note[hidden], .kc-alt[hidden] { display: none; }
 .kc-line { margin: 0; font-size: var(--fs-small); line-height: var(--lh-body); color: var(--text-2); overflow-wrap: anywhere; }

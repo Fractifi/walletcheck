@@ -189,6 +189,17 @@ export function cashaddrDecode(input: string, prefix = "bitcoincash"): CashAddr 
   return { type: (versionByte >> 3) & 0x0f, hash };
 }
 
+/** The inverse of cashaddrDecode: lower case, with the prefix. */
+export function cashaddrEncode(prefix: string, type: number, hash: Uint8Array): string {
+  const size = [20, 24, 28, 32, 40, 48, 56, 64].indexOf(hash.length);
+  if (size < 0 || type < 0 || type > 15) throw new RangeError(`no CashAddr for type ${type} with a ${hash.length}-byte hash`);
+  const words = convertBits([(type << 3) | size, ...hash], 8, 5, true)!;
+  const pre = [...prefix].map((c) => c.charCodeAt(0) & 31);
+  const pm = cashPolymod([...pre, 0, ...words, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const sum = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => Number((pm >> BigInt(5 * (7 - i))) & 31n));
+  return prefix + ":" + [...words, ...sum].map((w) => B32[w]).join("");
+}
+
 // ---------------------------------------------------------------- Keccak-256 (EIP-55)
 
 const MASK64 = (1n << 64n) - 1n;

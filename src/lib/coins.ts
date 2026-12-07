@@ -9,7 +9,7 @@ const EVM = "Paste the 0x address that holds it: checked on 12 EVM chains";
 const EVM_TOKEN = (chains: string) => `A token on ${chains}. ${EVM}`;
 
 export const COINS: { rank: number; name: string; ticker: string; curve: string; check: string }[] = [
-  { rank: 1, name: "Bitcoin", ticker: "BTC", curve: "secp256k1", check: "Looked up: has the address ever spent. Taproot (bc1p) shows its key by design" },
+  { rank: 1, name: "Bitcoin", ticker: "BTC", curve: "secp256k1", check: "Looked up: has the address, or the same key on Bitcoin Cash, ever spent. Taproot (bc1p) shows its key by design" },
   { rank: 2, name: "Ethereum", ticker: "ETH", curve: "secp256k1", check: "Looked up: has the address sent a transaction, on 12 EVM chains" },
   { rank: 3, name: "Tether", ticker: "USDT", curve: "secp256k1", check: "A token on Ethereum, TRON and others. Paste the 0x or T address that holds it" },
   { rank: 4, name: "USDC", ticker: "USDC", curve: "secp256k1, Ed25519", check: "A token on Ethereum, Solana and others. Paste the address that holds it" },
@@ -27,7 +27,7 @@ export const COINS: { rank: number; name: string; ticker: string; curve: string;
   { rank: 16, name: "Ethena USDe", ticker: "USDe", curve: "secp256k1", check: EVM_TOKEN("Ethereum") },
   { rank: 17, name: "Stellar", ticker: "XLM", curve: "Ed25519", check: "No lookup: the address is the public key" },
   { rank: 18, name: "Dai", ticker: "DAI", curve: "secp256k1", check: EVM_TOKEN("Ethereum") },
-  { rank: 19, name: "Bitcoin Cash", ticker: "BCH", curve: "secp256k1", check: "Looked up: has the address ever spent" },
+  { rank: 19, name: "Bitcoin Cash", ticker: "BCH", curve: "secp256k1", check: "Looked up: has the address, or the same key on Bitcoin, ever spent" },
   { rank: 20, name: "NEAR Protocol", ticker: "NEAR", curve: "Ed25519 (secp256k1 possible)", check: "No lookup: account keys are public state" },
   { rank: 21, name: "Tether Gold", ticker: "XAUt", curve: "secp256k1", check: EVM_TOKEN("Ethereum (also TRON)") },
   { rank: 22, name: "Canton", ticker: "CC", curve: "Ed25519 or P-256", check: "Explained: party keys are visible to synchronizer members, not the public" },

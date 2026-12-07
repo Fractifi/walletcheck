@@ -1,8 +1,10 @@
 // node --test src/scripts/walletcheck/*.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { detect } from "./detect.ts";
-import { base58checkEncode, bech32Encode, convertBits, segwitEncode } from "./encoding.ts";
+import { detect, normalize } from "./detect.ts";
+import {
+  base58checkEncode, bech32Encode, cashaddrDecode, cashaddrEncode, convertBits, crc16xmodem, segwitEncode,
+} from "./encoding.ts";
 
 const b58check = (version: number[], payload: Uint8Array) => base58checkEncode(new Uint8Array([...version, ...payload]));
 const bech32Enc = (hrp: string, words: number[]) => bech32Encode(hrp, words);
@@ -18,6 +20,11 @@ async function rejected(s: string) {
   const d = await detect(s);
   assert.ok(!d.ok, `${s} should not be accepted`);
   return d;
+}
+const reasonOf = async (s: string) => (await rejected(s) as { reason: string }).reason;
+async function outcome(s: string) {
+  const d = await detect(s);
+  return d.ok ? d.found.chain : "secret" in d ? d.secret : d.reason;
 }
 
 test("Bitcoin: every address type, and typos refused", async () => {
@@ -66,11 +73,14 @@ test("account chains", async () => {
   assert.equal((await found("stake1uyehkck0lajq8gr28t9uxnuvgcqrc6070x3k9r8048z8y5gh6ffgw")).kind, "stake");
 });
 
-test("64 hex digits is never sent anywhere, it may be a private key", async () => {
-  const f = await found("0x" + "1f".repeat(32));
+test("64 hex digits: bare is a private key (MetaMask exports it so), with 0x it is Sui and never sent", async () => {
+  const key = "1f".repeat(32);
+  for (const s of [key, key.toUpperCase(), `"${key}"`, `\u200B${key}\n`])
+    assert.deepEqual(await detect(s), { ok: false, secret: "hex64" }, s);
+  const f = await found("0x" + key);
   assert.equal(f.chain, "sui");
   assert.ok(f.note);
-  assert.equal((await found("1f".repeat(32))).chain, "near");
+  assert.equal((await found("0X" + key)).chain, "sui");
 });
 
 test("secrets are refused before anything else", async () => {
@@ -85,4 +95,124 @@ test("secrets are refused before anything else", async () => {
     { ok: false, secret: "private-key" });
   assert.deepEqual(await detect("  "), { ok: false, reason: "empty" });
   assert.deepEqual(await detect("hello world"), { ok: false, reason: "unknown" });
+});
+
+const ABANDON = [...Array(11).fill("abandon"), "about"];
+
+test("recovery phrases are refused in every common paste shape", async () => {
+  const shapes: Record<string, string> = {
+    "numbered, one line": ABANDON.map((w, i) => `${i + 1}. ${w}`).join(" "),
+    "numbered, one per line": ABANDON.map((w, i) => `${i + 1}) ${w}`).join("\n"),
+    "zero-padded numbers": ABANDON.map((w, i) => `${String(i + 1).padStart(2, "0")} ${w}`).join("\n"),
+    "comma-separated": ABANDON.join(", "),
+    "trailing period": ABANDON.join(" ") + ".",
+    "in quotes": `"${ABANDON.join(" ")}"`,
+    "11 words": ABANDON.slice(1).join(" "),
+    "25 words (Monero, Algorand)": Array(25).fill("abandon").join(" "),
+    "Spanish, accents": "ábaco abdomen abeja abierto abogado abono aborto abrazo abrir abuelo abuso acabar",
+    "Spanish, decomposed accents": "a\u0301baco abdomen abeja abierto abogado abono aborto abrazo abrir abuelo abuso acabar",
+    "a word of 9+ letters": [...ABANDON.slice(1), "accessoire"].join(" "),
+    "Japanese, ideographic space":
+      ["あいこくしん", "あいさつ", "あいだ", "あおぞら", "あかちゃん", "あきる", "あけがた", "あける", "あこがれる", "あさい", "あさひ", "あしあと"].join("　"),
+    "Chinese, one character a word": "的 一 是 在 不 了 有 和 人 这 中 大",
+  };
+  for (const [shape, s] of Object.entries(shapes)) assert.deepEqual(await detect(s), { ok: false, secret: "seed" }, shape);
+  for (const s of [
+    "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",
+    "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed", "alice.near",
+  ]) assert.ok((await detect(s)).ok, s);
+  assert.equal(await outcome(ABANDON.slice(2).join(" ")), "unknown");
+  assert.equal(await outcome(Array(26).fill("abandon").join(" ")), "unknown");
+});
+
+test("pastes are cleaned up: invisible characters, quotes, trailing punctuation, payment URIs", async () => {
+  const btc = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
+  for (const s of [
+    `\u200B${btc}\uFEFF`, ` ${btc}\u2060\u200C\u200D `, `"${btc}"`, `'${btc}'`, `\`${btc}\``, `(${btc})`, `[${btc}]`, `<${btc}>`,
+    `\u201C${btc}\u201D`, `${btc}.`, `"${btc}",`, `${btc};`, `${btc}:`, `bitcoin:${btc}`, `BITCOIN:${btc}?amount=0.1&label=x`,
+  ]) assert.equal(normalize(s), btc, s);
+  for (const scheme of ["litecoin:", "dogecoin:", "zcash:", "tron:", "solana:", "xrp:", "xrpl:", "ripple:", "ton://transfer/"])
+    assert.equal(normalize(`${scheme}ADDR?amount=1`), "ADDR", scheme);
+  assert.equal(normalize("bitcoincash:qr6m7j9njldwwzlg9v7v53unlr4jkmx6eylep8ekg2?amount=1"), "bitcoincash:qr6m7j9njldwwzlg9v7v53unlr4jkmx6eylep8ekg2");
+  assert.equal(normalize("ethereum:pay-0xAbC@1/transfer?address=0xDeF&uint256=1"), "0xAbC");
+  assert.equal(normalize("ethereum:0xAbC@137"), "0xAbC");
+  assert.equal(normalize("0XAbC"), "0xAbC");
+
+  assert.equal((await found(`  "${btc}".`)).address, btc);
+  assert.equal((await found("ethereum:pay-0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed@1/transfer?uint256=1")).address, "0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed");
+  assert.equal((await found("0X5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed")).chain, "evm");
+  assert.equal((await found("ton://transfer/EQCD39VS5jcptHL8vMjEXrzGaRcCVYto7HUn4bpAOg8xqB2N?amount=1")).chain, "ton");
+  assert.equal((await found("solana:So11111111111111111111111111111111111111112?amount=1")).chain, "sol");
+  assert.equal((await found("bitcoincash:qr6m7j9njldwwzlg9v7v53unlr4jkmx6eylep8ekg2?amount=1")).address, "bitcoincash:qr6m7j9njldwwzlg9v7v53unlr4jkmx6eylep8ekg2");
+  // A Canton party hint may be a scheme word; "::" keeps it whole.
+  assert.equal((await found("ripple::1220" + "ab".repeat(32))).chain, "canton");
+  // Secrets are still found behind the same wrappers.
+  assert.deepEqual(await detect("bitcoin:5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4dZ1jvhTVqvbTLvyTJ"), { ok: false, secret: "private-key" });
+  assert.deepEqual(await detect(`\u200B${ABANDON.join(" ")}`), { ok: false, secret: "seed" });
+  assert.deepEqual(await detect("\u200B \uFEFF"), { ok: false, reason: "empty" });
+});
+
+test("token-aware CashAddr (z, r) is looked up as its q/p form", async () => {
+  // CashTokens spec vectors: one 20-byte hash as type 0 (q) and type 2 (z).
+  const q = "bitcoincash:qr7fzmep8g7h7ymfxy74lgc0v950j3r2959lhtxxsl";
+  const z = "bitcoincash:zr7fzmep8g7h7ymfxy74lgc0v950j3r295z4y4gq0v";
+  const hash = cashaddrDecode(z)!.hash;
+  assert.equal(cashaddrDecode(z)!.type, 2);
+  assert.equal(cashaddrEncode("bitcoincash", 0, hash), q);
+  assert.equal(cashaddrDecode(cashaddrEncode("bitcoincash", 0, hash))?.type, 0);
+  assert.equal(cashaddrEncode("bitcoincash", 2, hash), z);
+  const spec = "bitcoincash:qr6m7j9njldwwzlg9v7v53unlr4jkmx6eylep8ekg2";
+  assert.equal(cashaddrEncode("bitcoincash", 0, cashaddrDecode(spec)!.hash), spec);
+
+  for (const s of [z, z.slice("bitcoincash:".length), z.toUpperCase()]) {
+    const f = await found(s);
+    assert.deepEqual([f.address, f.kind, f.label], [q, "p2pkh", "Bitcoin Cash, token-aware CashAddr (z)"], s);
+    assert.equal(f.note, "Looked up as its standard q/p form, which holds the same coins.");
+  }
+  const r = cashaddrEncode("bitcoincash", 3, hash);
+  for (const s of [r, r.slice("bitcoincash:".length)]) {
+    const f = await found(s);
+    assert.deepEqual([f.address, f.kind, f.label], [cashaddrEncode("bitcoincash", 1, hash), "p2sh", "Bitcoin Cash, token-aware CashAddr (r)"], s);
+  }
+  assert.equal((await found(q)).note, undefined);
+  // Types above 3 are not defined; re-encoding one as q/p would look up the wrong thing.
+  assert.equal(await reasonOf(cashaddrEncode("bitcoincash", 4, hash)), "unknown");
+});
+
+function tonAddress(tag: number, workchain: number): string {
+  const b = new Uint8Array(36).fill(7);
+  b[0] = tag;
+  b[1] = workchain;
+  const crc = crc16xmodem(b.slice(0, 34));
+  b[34] = crc >> 8;
+  b[35] = crc & 0xff;
+  return Buffer.from(b).toString("base64url");
+}
+
+test("TON user-friendly addresses need the right tag and workchain as well as the CRC", async () => {
+  assert.equal((await found(tonAddress(0x11, 0x00))).chain, "ton");
+  assert.equal((await found(tonAddress(0x51, 0xff))).chain, "ton");
+  // Testnet flag, an unknown tag, workchain 1, and a "5..." string with a valid CRC.
+  const bad: [number, number][] = [[0x91, 0x00], [0xd1, 0x00], [0x12, 0x00], [0x11, 0x01], [0xe6, 0x00]];
+  for (const [tag, wc] of bad)
+    assert.notEqual(await outcome(tonAddress(tag, wc)), "ton", `tag ${tag.toString(16)} workchain ${wc}`);
+  assert.ok(tonAddress(0xe6, 0x00).startsWith("5"));
+  assert.equal((await found("5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY")).chain, "tao");
+});
+
+test("names that need a resolver are called names", async () => {
+  for (const s of [
+    "vitalik.eth", "Vitalik.ETH", "pay.alice.eth", "bonfida.sol", "brad.crypto", "alice.x", "alice.nft",
+    "alice.wallet", "alice.bnb", "alice.arb", "jesse.base", "alice.ton", "my-name.eth.", "u1.eth",
+  ]) assert.equal(await reasonOf(s), "name", s);
+  for (const s of ["alice.near", "app.alice.near", "alice.tg"]) assert.equal((await found(s)).chain, "near", s);
+});
+
+test("EVM: one note for a single-case address, upper or lower", async () => {
+  const note = "Single case, so its checksum cannot catch a typo. Check it against your wallet.";
+  const lower = await found("0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed");
+  const upper = await found("0x5AAEB6053F3E94C9B9A09F33669435E7EF1BEAED");
+  assert.deepEqual([lower.note, upper.note], [note, note]);
+  assert.equal(upper.address, lower.address);
+  assert.equal((await found("0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed")).note, undefined);
 });

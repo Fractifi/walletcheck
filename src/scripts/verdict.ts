@@ -19,6 +19,8 @@ export interface Verdict {
   next?: string[];
   /** Open the one-question fallback with this verdict. */
   ask?: boolean;
+  /** The question to ask, when it is not the default one. */
+  question?: string;
   source?: string;
 }
 
@@ -67,7 +69,7 @@ export function secretVerdict(kind: Secret): Verdict {
       body: ["An xpub contains the public keys of every address in that wallet. It is not needed for this check, and it did not leave this page."],
       actions: ["Paste one receiving address from that wallet instead.", "Treat the xpub as private: anyone who has it can see every address and payment in that wallet, and every public key."],
     };
-  return {
+  const v: Verdict = {
     tone: "bad", flag: "Not an address", title: `That looks like ${what}.`,
     body: [
       "Anyone who has it can take your coins. No check, airdrop, migration or support desk ever needs it.",
@@ -75,6 +77,9 @@ export function secretVerdict(kind: Secret): Verdict {
     ],
     actions: ["If anyone else could have seen it, move your coins to a new wallet with a new recovery phrase now.", "Then paste one of your receiving addresses here instead.", SCAM],
   };
+  if (kind === "hex64")
+    v.body.push("A NEAR implicit account ID looks exactly the same. If that is what you pasted, there is nothing to check: on NEAR, an account's key is public by design.");
+  return v;
 }
 
 export function verdictFor(d: Detected, obs: Observation | undefined, answer?: Answer): Verdict {
@@ -100,6 +105,9 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
       tone: "info", flag: "Shielded", title: "Shielded Zcash addresses never put a spending key on-chain.",
       body: [
         "Shielded transactions hide the sender, receiver and amount, so there is no history to check. Solving the key in a shielded address would expose your incoming payments, not let anyone spend them.",
+        ...(d.kind === "unified"
+          ? ["A unified address can also carry a transparent receiver. If your wallet shows a transparent address (t1...) for this account, check that one: transparent coins reveal their key when they are spent."]
+          : []),
         "The pool-wide risk is different. Sapling proofs rely on BLS12-381, which Drake called more exposed: a forged proof could create coins that were never deposited. Zcash's turnstile, which tracks the value in each pool, limits what could leave it. Orchard, the newest pool, uses Halo 2 on curves with no pairing.",
       ],
       actions: ["Follow the Zcash Foundation and Electric Coin Company for any advice to move between pools.", CALM],
@@ -148,12 +156,15 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
   if (mode === "question" && !answer)
     return {
       tone: "info", flag: "One question", ask: true,
+      question: d.kind === "stake" ? "Without asking any explorer: has this stake address ever delegated, voted or withdrawn rewards?" : undefined,
       title: "This one is answered by you, not an explorer.",
       body: [
         d.chain === "sui"
           ? "A Sui address has the same shape as a private key, so this page never sends it anywhere."
           : "Cardano explorers do not yet answer lookups made from a browser, so this page cannot look it up.",
-        "Its key becomes public the first time it sends anything. Answer below.",
+        d.kind === "stake"
+          ? "A stake key becomes public the first time it signs a delegation, a vote or a reward withdrawal, which most Cardano holders have done. It controls rewards and delegation, not the ADA at your payment addresses. Answer below."
+          : "Its key becomes public the first time it sends anything. Answer below.",
       ],
       actions: [], source: "Nothing was looked up.",
     };
@@ -161,8 +172,13 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
   // ---- smart contract wallet
   if (obs?.contract)
     return {
-      tone: "info", flag: "Smart wallet", title: "This is a smart contract wallet. Its owners' keys are what matter.",
-      body: obs.notes, actions: obs.contract.owners.length ? [] : ["Check the address of each key that signs for this wallet."],
+      tone: "info",
+      flag: obs.contract.owners.length ? "Smart wallet" : "Contract",
+      title: obs.contract.owners.length
+        ? "This is a smart contract wallet. Its owners' keys are what matter."
+        : "This is a smart contract. It has no key of its own.",
+      body: obs.notes,
+      actions: obs.contract.owners.length ? [] : ["If it holds your coins, check the address of each key that can move them: an owner, signer or admin."],
       next: obs.contract.owners, source,
     };
 
@@ -197,12 +213,21 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
     return {
       tone: "ok",
       flag: "Not exposed",
-      title: obs?.unused ? "This address has never been used, so its key is not on-chain." : "No public key on-chain for this address.",
+      title: obs?.unused
+        ? "This address has never been used, so its key is not on-chain."
+        : d.chain === "evm" ? "No sent transaction found on the chains we checked." : "No public key on-chain for this address.",
       body: [
         d.chain === "evm"
-          ? "Only a hash of its public key is on-chain."
-          : obs?.unused ? "Nothing has been sent to or from it yet." : "It has received but never sent, so the chain only shows a hash of its public key.",
+          ? "No transaction from it was found, so no transaction has revealed its key."
+          : obs?.unused
+            ? "Nothing has been sent to or from it yet."
+            : d.kind === "p2pkh"
+              ? "It has received but never sent, so no spend from this address has shown its key."
+              : "It has received but never sent, so the chain only shows a hash of its public key.",
         ...notes,
+        ...(d.kind === "p2pkh" && d.chain !== "zec" && !obs?.unused
+          ? ["One exception: coins mined or received in 2009 and 2010 often sit in a pay-to-public-key output, which shows the key itself and does not appear in an address lookup. If this key held coins that early, treat it as exposed."]
+          : []),
         "A key can still leak off-chain: by signing a message or permit with it, by sharing an extended public key (xpub) with an app, or by using the same key on another chain.",
       ],
       actions: [
