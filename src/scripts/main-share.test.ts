@@ -35,7 +35,8 @@ const input = byId["kc-input"];
 const share = () => byId["kc-share-addr"];
 const paste = async (s: string) => {
   input.fire("paste");
-  input.value = s;
+  // A paste into a one-line field turns line breaks into spaces (assigning .value drops them).
+  input.value = s.replace(/\r\n|\r|\n/g, " ");
   input.fire("input", { inputType: "insertFromPaste" });
   await tick();
 };
@@ -134,7 +135,8 @@ test("a link holding a secret never reaches the field and shows no warning card"
   assert.equal(input.value, "");
   assert.equal(byId["kc-result"].hidden, true);
   assert.equal(location.hash, "");
-  assert.match(byId["kc-err"].textContent, /did not hold an address/);
+  assert.match(byId["kc-link-note"].textContent, /held more than an address, or none/);
+  assert.notEqual(input.attrs?.["aria-invalid"], "true");
 });
 
 test("`hidden` wins over the button's display rule in the stylesheet", () => {
@@ -149,7 +151,8 @@ test("a link with text riding after the address fills nothing and shows nothing 
   await tick();
   assert.equal(input.value, "");
   assert.equal(location.hash, "");
-  assert.match(byId["kc-err"].textContent, /did not hold an address/);
+  assert.match(byId["kc-link-note"].textContent, /held more than an address, or none/);
+  assert.notEqual(input.attrs?.["aria-invalid"], "true");
 });
 
 test("a link holding a phrase split by line breaks is caught before the field", async () => {
@@ -167,7 +170,8 @@ test("a link with a mistyped address is dropped from the address bar with a neut
   win.fire("hashchange");
   await tick();
   assert.equal(location.hash, "");
-  assert.match(byId["kc-err"].textContent, /did not hold an address/);
+  assert.match(byId["kc-link-note"].textContent, /held more than an address, or none/);
+  assert.notEqual(input.attrs?.["aria-invalid"], "true");
 });
 
 test("a link's address stays someone else's after an edit that leaves it, and after a chain switch", async () => {
@@ -199,4 +203,61 @@ test("opening the share panel takes focus to its warning, not to the send link",
   await check();
   share().fire("click");
   assert.equal((globalThis as any).focusedId, "kc-share-addr-warn");
+});
+
+test("a link's address stays someone else's through any edit, even one that passes another valid address", async () => {
+  const LOW = "0x1234567890abcdef1234567890abcdef12345678";
+  byId["kc-clear"].fire("click");
+  location.hash = "#" + LOW;
+  win.fire("hashchange");
+  await tick();
+  assert.equal((globalThis as any).scrolledId, "kc-go", "the Check button is brought into view");
+  await paste(LOW.slice(0, -1) + "9");
+  await paste(LOW.slice(0, -1));
+  await paste(LOW);
+  await check();
+  assert.equal(share().hidden, true);
+  assert.doesNotMatch(decodeURIComponent(byId["kc-share-x"].href), /\/r\//);
+});
+
+test("a link to a kind no share produces (a Canton party, a 0x + 64 hex Sui address) fills nothing", async () => {
+  for (const h of ["#Your_wallet_is_at_risk::1220" + "ab".repeat(32), "#0x" + "11".repeat(32)]) {
+    byId["kc-clear"].fire("click");
+    location.hash = h;
+    win.fire("hashchange");
+    await tick();
+    assert.equal(input.value, "", h);
+    assert.match(byId["kc-link-note"].textContent, /held more than an address, or none/, h);
+  }
+});
+
+test("a link note never marks the visitor's own valid address as an error, and an edit hides it", async () => {
+  byId["kc-clear"].fire("click");
+  await paste(ADDR);
+  location.hash = "#check-this";
+  win.fire("hashchange");
+  await tick();
+  assert.equal(input.value, ADDR);
+  assert.equal(byId["kc-err"].textContent, "");
+  assert.equal(byId["kc-link-note"].hidden, false);
+  await paste(ADDR + " ");
+  assert.equal(byId["kc-link-note"].hidden, true);
+});
+
+test("the main account a link's card leads to stays someone else's after an edit", async () => {
+  byId["kc-clear"].fire("click");
+  hlRole = "agent";
+  location.hash = "#0x1111111111111111111111111111111111111111";
+  win.fire("hashchange");
+  await tick();
+  await check();
+  hlRole = "missing";
+  byId["kc-next"].children[0].fire("click");
+  await tick();
+  await tick();
+  await paste(MASTER + " ");
+  await paste(MASTER);
+  await check();
+  assert.equal(byId["kc-flag"].textContent, "Exposed");
+  assert.equal(share().hidden, true);
 });

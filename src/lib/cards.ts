@@ -48,7 +48,7 @@ const WHAT: Record<Status, Pick<Card, "flag" | "tone" | "what" | "sub">> = {
   },
   "key-public": {
     flag: "Key public", tone: "info", what: "public key on-chain",
-    sub: "On a curve the December 2026 warning did not name.",
+    sub: "On a curve the 3 December warning did not name.",
   },
   hidden: {
     flag: "Not exposed", tone: "ok", what: "no public key found on-chain",
@@ -56,11 +56,11 @@ const WHAT: Record<Status, Pick<Card, "flag" | "tone" | "what" | "sub">> = {
   },
   "exposed-by-design": {
     flag: "Exposed by design", tone: "bad", what: "public key shown by design",
-    sub: "On the curve the December 2026 warning named. No attack has been shown in public.",
+    sub: "On the curve the 3 December warning named. No attack has been shown in public.",
   },
   "public-by-design": {
     flag: "Public by design", tone: "info", what: "public key shown by design",
-    sub: "On a curve the December 2026 warning did not name.",
+    sub: "On a curve the 3 December warning did not name.",
   },
 };
 
@@ -71,6 +71,9 @@ function card(chain: ChainId, status: Status): Card {
   const why = status === "exposed" ? ", like most wallets that have ever sent a payment" : "";
   return { slug: `${chain}-${status}`, coin, status, who, ...w, post: `${who} ${w.what}${why}. Check yours, free and in your browser:` };
 }
+
+/** The chains a share can produce a link for: a link to any other kind is not one of ours. */
+export const CARD_CHAINS = new Set(Object.keys(REACH) as ChainId[]);
 
 export const CARDS: Card[] = (Object.entries(REACH) as [ChainId, Status[]][]).flatMap(([chain, ss]) => ss.map((s) => card(chain, s)));
 

@@ -251,3 +251,9 @@ test("Hedera DER and Aptos private-key exports are refused", async () => {
   for (const s of ["302e020100300506032b657004220420" + k, "0x3030020100300706052b8104000a04220420" + k, "ed25519-priv-0x" + k])
     assert.deepEqual(await detect(s), { ok: false, secret: "private-key" }, s.slice(0, 20));
 });
+
+test("a NEAR account ID is at most 64 characters", async () => {
+  assert.equal((await found("a".repeat(59) + ".near")).chain, "near");
+  const long = await detect("a".repeat(60) + ".near");
+  assert.ok(!long.ok || long.found.chain !== "near");
+});

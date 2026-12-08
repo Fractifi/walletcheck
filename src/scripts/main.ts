@@ -2,12 +2,12 @@
 // explorer answers are data, never markup.
 import { detect, type Detected, type ChainId } from "./detect.ts";
 import { lookup, providersFor, modeFor, CHAIN_NAMES, type Observation } from "./checks.ts";
-import { cardFor, type Card } from "../lib/cards.ts";
+import { cardFor, CARD_CHAINS, type Card } from "../lib/cards.ts";
 import { verdictFor, secretVerdict, shareAddrText, SHARE_TEXT, STAKE_QUESTION, type Verdict, type Answer } from "./verdict.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
 const HEX64 = /^(0x)?[0-9a-f]{64}$/i;
-const LINK_IGNORED = "The link you opened did not hold an address, so the page ignored it. Nothing was sent.";
+const LINK_IGNORED = "The link you opened held more than an address, or none, so the page ignored it. Nothing was sent.";
 const LINK_NOTE = "This address came from the link you opened, so it is probably someone else's. To check your own, clear the field and paste it.";
 
 const CHECKSUM = "This looks like an address with a typo: its checksum does not match. Copy it again from your wallet.";
@@ -54,8 +54,15 @@ function init() {
   // The address the visitor gave, as they gave it; null while the field holds a shared link's.
   // Only the card for this address may be shared (an owner's card shows a different one).
   let entered: string | null = "";
-  // The address a shared link brought in: it stays someone else's until the field holds another.
-  let linkAddr = "";
+  // Every address a shared link brought in, or that a link's card led to (an owner, a main account):
+  // someone else's, whatever the field goes through, until "Check another address". Lower case.
+  const foreign = new Set<string>();
+  const linkNote = $("kc-link-note");
+  const noteLink = (msg: string) => {
+    if (!linkNote) return;
+    linkNote.textContent = msg;
+    linkNote.hidden = !msg;
+  };
   const ownForm = (raw: string, address: string) => (raw.trim().toLowerCase() === address.toLowerCase() ? raw.trim() : address);
   const shareAddr = $<HTMLButtonElement>("kc-share-addr");
   const shareAddrPanel = $("kc-share-addr-panel");
@@ -134,6 +141,7 @@ function init() {
     ownerCheck = false;
     asked = null;
     entered = "";
+    noteLink("");
     idle();
     if (status) status.textContent = "";
     const d = await detect(input.value);
@@ -143,8 +151,7 @@ function init() {
     who.textContent = "";
     if (d.ok) {
       current = d.found;
-      if (d.found.address !== linkAddr) linkAddr = "";
-      entered = linkAddr ? null : ownForm(input.value, d.found.address);
+      entered = foreign.has(d.found.address.toLowerCase()) ? null : ownForm(input.value, d.found.address);
       describe(d.found);
     } else if ("secret" in d) {
       input.value = "";
@@ -239,7 +246,8 @@ function init() {
     if (copy) copy.textContent = "Copy link";
     shown = "";
     entered = "";
-    linkAddr = "";
+    foreign.clear();
+    noteLink("");
     input.focus();
   });
 
@@ -264,16 +272,21 @@ function init() {
     // The skip link's #main and any other in-page anchor are not addresses.
     if (!raw || document.getElementById(raw)) return;
     history.replaceState(null, "", location.pathname + location.search);
-    // Only an address, and nothing but the address, enters the field: a secret, or text riding
-    // after one ("?Import this phrase..."), is dropped unseen, with no card a stranger could use.
+    // Only an address, and nothing but the address, of a kind a share link can carry, enters the
+    // field: a secret, text riding after an address ("?Import this phrase..."), or a free-form ID
+    // no share produces (a Canton party hint, a 0x + 64 hex Sui address) is dropped unseen. The
+    // note is not an error: the field may hold the visitor's own address.
     const d = raw.length <= 1100 ? await detect(raw) : null;
-    if (!d?.ok || raw.toLowerCase() !== d.found.address.toLowerCase()) {
-      showError(LINK_IGNORED);
+    if (!d?.ok || !CARD_CHAINS.has(d.found.chain) || raw.toLowerCase() !== d.found.address.toLowerCase()) {
+      noteLink(LINK_IGNORED);
       return;
     }
-    linkAddr = d.found.address;
+    noteLink("");
+    foreign.add(d.found.address.toLowerCase());
     input.value = raw;
     await onInput(true);
+    // On a small phone the link's note and the Check button sit below the first screen.
+    $("kc-go")?.scrollIntoView({ block: "nearest" });
   };
   window.addEventListener("hashchange", () => void openShared());
   void openShared();
@@ -319,6 +332,7 @@ function init() {
         b.setAttribute("aria-label", `${b.textContent}, address ending ${owner.slice(-4)}`);
         b.title = `Address ending ${owner.slice(-4)}`;
         b.addEventListener("click", () => {
+          if (entered === null) foreign.add(owner.toLowerCase());
           input.value = owner;
           current = null;
           chosen = null;

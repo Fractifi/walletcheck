@@ -38,7 +38,8 @@ const buttons = () => byId["kc-next"].children.map((b: any) => b.textContent);
 // As a browser does it: the paste event first, then the new value and its input event.
 const paste = async (s: string) => {
   input.fire("paste");
-  input.value = s;
+  // A paste into a one-line field turns line breaks into spaces (assigning .value drops them).
+  input.value = s.replace(/\r\n|\r|\n/g, " ");
   input.fire("input", { inputType: "insertFromPaste" });
   await tick();
 };

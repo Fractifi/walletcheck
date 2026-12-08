@@ -172,7 +172,8 @@ export async function detect(raw: string): Promise<Detection> {
   }
   if (/^0\.0\.\d+(-[a-z]{5})?$/.test(s))
     return { ok: true, found: { chain: "hbar", kind: "account", address: s.replace(/-[a-z]{5}$/, ""), label: "Hedera account (0.0.x)" } };
-  if (/^[a-z0-9_-]+(\.[a-z0-9_-]+)*\.(near|tg)$/.test(s))
+  // NEAR account IDs are 2 to 64 characters (nearcore AccountId).
+  if (s.length <= 64 && /^[a-z0-9_-]+(\.[a-z0-9_-]+)*\.(near|tg)$/.test(s))
     return { ok: true, found: { chain: "near", kind: "named", address: s, label: "NEAR named account" } };
   if (/^[A-Za-z0-9_-]+::1220[0-9a-f]{64}$/.test(s))
     return { ok: true, found: { chain: "canton", kind: "party", address: s, label: "Canton Network party ID" } };

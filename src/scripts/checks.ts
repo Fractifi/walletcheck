@@ -472,7 +472,7 @@ async function hedera(a: string): Promise<Observation> {
     return /^0x0{24}/.test(r.evm_address ?? "")
       ? { sent: false, keyless: true, notes: ["This is a system account with no key, so there is nothing to protect."], source: seen(["mainnet-public.mirrornode.hedera.com"]) }
       : { sent: false, notes: ["This account has no key yet (a hollow account). Its first transaction will publish it."], source: seen(["mainnet-public.mirrornode.hedera.com"]) };
-  const kind = t === "ECDSA_SECP256K1" ? "a secp256k1 key, the curve the warning named" : t === "ED25519" ? "an Ed25519 key" : "a key list";
+  const kind = t === "ECDSA_SECP256K1" ? "a secp256k1 key, the curve the 3 December warning named" : t === "ED25519" ? "an Ed25519 key" : "a key list";
   const curve = t === "ECDSA_SECP256K1" ? "secp256k1" : t === "ED25519" ? "Ed25519" : undefined;
   return { sent: true, notes: [`Hedera stores every account's key in public state. This one uses ${kind}.`], source: seen(["mainnet-public.mirrornode.hedera.com"]), curve };
 }

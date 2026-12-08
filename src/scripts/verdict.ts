@@ -27,9 +27,9 @@ export interface Verdict {
 }
 
 const CALM =
-  "The researcher who raised the alarm, Justin Drake (not affiliated with Greywick Digital), says that if you hold less than $10M in assets, no action is currently required. Do not panic, do not rush, and do not fall for scams.";
+  "Justin Drake (not affiliated with Greywick Digital), whose 3 December warning raised the alarm, says that if you hold less than $10M in assets, no action is currently required. Do not panic, do not rush, and do not fall for scams.";
 const BIG =
-  "If you hold more than $10M, or hold coins for other people, plan to move to fresh addresses within weeks (the warning suggests 8 to 12), and from then on use a new address every time you spend, so no key that guards a balance is public.";
+  "If you hold more than $10M, or hold coins for other people, plan to move to fresh addresses within weeks (Drake suggests 8 to 12), and from then on use a new address every time you spend, so no key that guards a balance is public.";
 const SCAM = "Nobody needs your recovery phrase to protect your coins. Any site, message, letter or person asking for it is stealing. Type it only into your own wallet app, and only to restore it.";
 /**
  * The opt-in share that carries the poster's address (after the #, so it never reaches a server).
@@ -41,7 +41,7 @@ export function shareAddrText(v: Verdict): string {
     : v.flag.startsWith("Exposed")
     ? "My address has an exposed public key, like most wallets that have ever sent a payment."
     : v.flag.startsWith("Key public")
-    ? "My address's public key is on-chain, on a curve the December 2026 warning did not name."
+    ? "My address's public key is on-chain, on a curve the 3 December warning did not name."
     : v.flag === "Not exposed"
       ? "No transaction this page could find has shown my address's public key."
       : "I checked whether my wallet's public key is already on-chain.";
@@ -59,7 +59,7 @@ const CURVE: Partial<Record<Detected["chain"], string>> = {
 };
 
 const NOT_NAMED = (curve: string) =>
-  `The December warning named secp256k1 (the curve behind Bitcoin and Ethereum signatures) and the pairing curves BN254 and BLS12-381. ${curve} was not named. Whether a better attack on one elliptic curve carries over to another is not known, because nobody has published the attack.`;
+  `The 3 December warning named secp256k1 (the curve behind Bitcoin and Ethereum signatures) and the pairing curves BN254 and BLS12-381. ${curve} was not named. Whether a better attack on one elliptic curve carries over to another is not known, because nobody has published the attack.`;
 
 function moveAdvice(d: Detected): string {
   switch (d.chain) {
@@ -118,7 +118,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
       tone: "info", flag: "Not public", title: "Canton keys are not published to the whole internet.",
       body: [
         "A Canton party ID ends in the fingerprint of its namespace key. The keys themselves are in topology transactions that every member of the synchronizer can read, but no public explorer shows them.",
-        "Most Canton keys are Ed25519 or P-256, which the warning did not name. A node that chose secp256k1 keys is on the curve it did name.",
+        "Most Canton keys are Ed25519 or P-256, which the 3 December warning did not name. A node that chose secp256k1 keys is on the curve it did name.",
       ],
       actions: ["Ask your validator or wallet provider which key type your party uses and how they would rotate it.", CALM],
       source
@@ -131,7 +131,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         ...(d.kind === "unified"
           ? ["A unified address can also carry a transparent receiver. If your wallet shows a transparent address (t1...) for this account, check that one: transparent coins reveal their key when they are spent."]
           : []),
-        "The pool-wide risk is different. Sapling proofs rely on BLS12-381, which the warning called more exposed: a forged proof could create coins that were never deposited. Zcash's turnstile, which tracks the value in each pool, limits what could leave it. Orchard, the newest pool, uses Halo 2 on curves with no pairing.",
+        "The pool-wide risk is different. Sapling proofs rely on BLS12-381, which the 3 December warning called more exposed: a forged proof could create coins that were never deposited. Zcash's turnstile, which tracks the value in each pool, limits what could leave it. Orchard, the newest pool, uses Halo 2 on curves with no pairing.",
       ],
       actions: ["Follow the Zcash Foundation and Electric Coin Company for any advice to move between pools.", CALM],
       source
@@ -150,7 +150,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
     const body = taproot
       ? ["A Taproot address (bc1p or ltc1p) is the public key itself, slightly transformed. It is public from the moment you share it, whether or not you have spent."]
       : mweb
-        ? ["An MWEB address carries its two public keys inside it, and every MWEB output carries one-time keys. They are all secp256k1, the curve the warning named."]
+        ? ["An MWEB address carries its two public keys inside it, and every MWEB output carries one-time keys. They are all secp256k1, the curve the 3 December warning named."]
         : d.chain === "xmr"
           ? ["Every Monero output carries a one-time public key, and your address contains your public spend and view keys. No new address or subaddress changes that.", NOT_NAMED("Ed25519")]
           : d.chain === "hbar"
@@ -252,7 +252,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         body: [
           "Every order it placed carries its signature, and anyone can work out the public key from one.",
           "It holds no funds, but it can trade for the main account until it is revoked.",
-          "This is the curve the December warning is about.",
+          "This is the curve the 3 December warning is about.",
         ],
         actions: [CALM, "If you no longer use it, revoke it in Hyperliquid's API settings, and create a new API wallet when you need one.", main, SCAM],
         next: asked.next, source: settled,
@@ -296,7 +296,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
   const sent = obs ? obs.sent : answer === "yes" ? true : answer === "no" ? false : null;
   const notes = obs?.notes ?? [];
   const curveLine = named
-    ? "This is the curve the December warning is about. Most wallets that have ever sent a payment look like this, so you are in large company."
+    ? "This is the curve the 3 December warning is about. Most wallets that have ever sent a payment look like this, so you are in large company."
     : curve ? NOT_NAMED(curve) : "";
   const utxo = ["btc", "ltc", "doge", "bch", "zec"].includes(d.chain);
 
