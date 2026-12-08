@@ -11,6 +11,7 @@
     "check": "astro build && node scripts/check.mjs && npm test"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "astro": "^5.13.5"
   },
   "devDependencies": {
