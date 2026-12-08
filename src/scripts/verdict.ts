@@ -385,7 +385,9 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
               ? "Nothing has been sent to or from it yet."
               : early
                 ? "It has received but never sent, so no spend from this address has shown its key."
-                : "It has received but never sent, so the chain only shows a hash of its public key."]),
+                : d.chain === "xrp"
+                  ? "It has received, and no signature by its key was found in its history."
+                  : "It has received but never sent, so the chain only shows a hash of its public key."]),
         ...notes,
         // Pay-to-public-key outputs show the key itself and never appear in an address lookup.
         ...(early

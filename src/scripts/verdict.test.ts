@@ -227,8 +227,11 @@ test("XRPL: a key of unknown curve is public but neither red nor 'not named'", (
   assert.doesNotMatch(v.actions.join(" "), /disable the exposed master key|regular key\)/);
   assert.match(v.actions.join(" "), /check which kind of key signs for this account/);
   // A key that signs only for other accounts leaves no history: XRPL's green titles do not say the key is off-chain.
-  for (const o of [obs({ sent: false, unused: true }), obs({ sent: false })])
-    assert.doesNotMatch(verdictFor(xrp, o).title, /not on-chain|No public key on-chain/);
+  for (const o of [obs({ sent: false, unused: true }), obs({ sent: false })]) {
+    const g = verdictFor(xrp, o);
+    assert.doesNotMatch(g.title, /not on-chain|No public key on-chain/);
+    assert.doesNotMatch(g.body.join(" "), /only shows a hash of its public key/);
+  }
 });
 
 test("Hedera: a contract key is the Contract result, with no card", () => {
