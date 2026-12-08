@@ -193,8 +193,9 @@ test("a 64-hex string: the NEAR line offers the lookup only when the text could 
   assert.match(no.body.join(" "), /This one cannot be looked up/);
   assert.doesNotMatch(no.body.join(" "), /button/);
   const offer = secretVerdict("hex64", true);
-  assert.match(offer.body.join(" "), /and only then, press the button below: it sends the ID to rpc\.mainnet\.fastnear\.com/);
-  assert.match(offer.body.join(" "), /Never press it for a private key/);
+  assert.match(offer.body.join(" "), /press the button below: it sends the ID from your browser to rpc\.mainnet\.fastnear\.com, which sees your IP address/);
+  assert.match(offer.body.join(" "), /a wallet shows a private key only after you ask it to reveal or export it/);
+  assert.match(offer.body.join(" "), /If you are not sure which it is, do not press it/);
   assert.equal(offer.flag, "Not an address");
 });
 

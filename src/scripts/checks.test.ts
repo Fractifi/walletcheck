@@ -237,7 +237,7 @@ test("NEAR: a missing named account is 'no account', even when the key list is e
   assert.deepEqual([u.sent, u.unused, u.missing], [false, true, undefined]);
 });
 
-// Fireblocks' public experiment (1 October 2026): an implicit account that moved from its Ed25519 key to ML-DSA-65.
+// Fireblocks' public experiment (keys changed on chain 26 August 2026, written up 1 October 2026): an implicit account that moved from its Ed25519 key to ML-DSA-65.
 const IMPLICIT = "fdffb331840d8fe4830dcc95b533fde827ce662e27f2780ccc2628faddff9215";
 const IMPLICIT_KEY = "ed25519:J6WHpBTJbvhA14C3ZtJcUFTtyJfe2ugX3cpze5Yr3gV2";
 
