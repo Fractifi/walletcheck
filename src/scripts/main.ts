@@ -256,6 +256,7 @@ function init() {
     entered = "";
     foreign.clear();
     noteLink("");
+    manualOpen.hidden = false;
     input.focus();
   });
 

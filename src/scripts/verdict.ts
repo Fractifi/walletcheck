@@ -354,8 +354,10 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
       ].filter(Boolean),
       actions: emptyNow
         ? ["Do not send coins to this address again. Use a new receiving address from your wallet.", "Check the addresses that do hold your coins: your wallet's coin or address list shows them.", CALM]
-        : named || curve === "unknown"
+        : named
           ? [CALM, BIG, moveAdvice(d), SCAM]
+          : curve === "unknown"
+          ? [CALM, "In your wallet, check which kind of key signs for this account. An Ed25519 key is on a curve the 3 December warning did not name; a secp256k1 key is on the curve it named.", SCAM]
           : [`Watch ${name}'s official channels. If a key upgrade is needed, your wallet will tell you how to move.`, CALM, SCAM],
       next: obs?.next,
       source,
@@ -372,8 +374,8 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         : early
         ? obs?.unused ? "No history found for this address." : "No spend found for this address."
         : obs?.unused
-          ? d.chain === "near" ? "No account exists at this address now." : "This address has never been used, so its key is not on-chain."
-          : d.chain === "evm" ? "No sent transaction found on the chains we checked." : "No public key on-chain for this address.",
+          ? d.chain === "near" ? "No account exists at this address now." : d.chain === "xrp" ? "This address has never been used as an account." : "This address has never been used, so its key is not on-chain."
+          : d.chain === "evm" ? "No sent transaction found on the chains we checked." : d.chain === "xrp" ? "No signature by this address found." : "No public key on-chain for this address.",
       body: [
         ...(d.chain === "evm"
           ? []

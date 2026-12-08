@@ -294,7 +294,7 @@ test("a NEAR name nobody has created gets no offer under it, and no card", async
 
 test("every address share the page offers opens again from its link; a NEAR name that spells a sentence gets none", async () => {
   nearKeys = [{ public_key: "ed25519:" + "A".repeat(43), access_key: { permission: "FullAccess" } }];
-  for (const name of ["alice-main.near", "send.your.seed.to.support.near"]) {
+  for (const name of ["alice-main.near", "send.your.seed.to.support.near", "averyveryverylongnamethatgoesonandon.near"]) {
     byId["kc-clear"].fire("click");
     await paste(name);
     await check();
@@ -311,8 +311,14 @@ test("every address share the page offers opens again from its link; a NEAR name
 
 test("NEAR and Hedera offer no question: no answer settles which curve their keys use", async () => {
   byId["kc-clear"].fire("click");
+  for (const other of ["alice.near", "0.0.1234567"]) {
+    await paste(other);
+    assert.equal(byId["kc-manual-open"].hidden, true, other);
+  }
+  // Clear brings the question back on the empty form; another coin brings it back too.
+  byId["kc-clear"].fire("click");
+  assert.equal(byId["kc-manual-open"].hidden, false);
   await paste("alice.near");
-  assert.equal(byId["kc-manual-open"].hidden, true);
   await paste(ADDR);
   assert.equal(byId["kc-manual-open"].hidden, false);
 });

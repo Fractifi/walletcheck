@@ -1,4 +1,5 @@
-// Build and test time only (node:crypto, node:fs; run from the repository root): the hash of what a card
+// Build and test time only (node:crypto, node:fs; run from the repository root, since the build bundles
+// this file where import.meta.url does not point at the source): the hash of what a card
 // image is rendered from, its text and scripts/card.html. scripts/cards.mjs records it per image, with
 // the image's own hash, in public/assets/cards/manifest.json. cards.test.ts fails when either no longer
 // matches, and the preview image URL carries it, so a re-render busts the platforms' caches.

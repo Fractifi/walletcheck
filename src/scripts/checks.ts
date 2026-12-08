@@ -411,18 +411,19 @@ async function tron(a: string): Promise<Observation> {
 
 // ---------------------------------------------------------------- XRP Ledger
 
-interface XrplTx { tx_json?: { Account?: string; SigningPubKey?: string }; meta?: { AffectedNodes?: Record<string, { LedgerEntryType?: string; NewFields?: { Account?: string; Sequence?: number } }>[] } }
+interface XrplTx { tx_json?: { Account?: string; SigningPubKey?: string; Delegate?: string; Flags?: number }; meta?: { AffectedNodes?: Record<string, { LedgerEntryType?: string; NewFields?: { Account?: string; Sequence?: number } }>[] } }
+
+const XRPL_SIGNERS = "A key that only signs for other accounts, as one of their multi-signature signers, would not show here.";
 
 async function xrpl(a: string): Promise<Observation> {
   const url = "https://xrplcluster.com/";
   const info = (await postJson(url, { method: "account_info", params: [{ account: a, ledger_index: "validated", api_version: 2, signer_lists: true }] })) as
-    { result: { error?: string; account_data?: { Sequence: number; AMMID?: string; VaultID?: string; RegularKey?: string }; signer_lists?: unknown[] } };
+    { result: { error?: string; account_data?: { Sequence: number; Flags?: number; AMMID?: string; VaultID?: string; RegularKey?: string }; signer_lists?: unknown[] } };
   const res = info.result;
   if (res.error === "actMalformed") throw new LookupError("xrplcluster.com says the address is malformed");
   if (res.account_data?.AMMID || res.account_data?.VaultID)
     return { sent: false, keyless: true, notes: ["This is an AMM or vault account. It has no key, so there is nothing to protect."], source: seen(["xrplcluster.com"]) };
   const S = res.account_data?.Sequence;
-  if (S === 1) return { sent: false, notes: [], source: seen(["xrplcluster.com"]) };
 
   const txr = (await postJson(url, {
     method: "account_tx",
@@ -430,23 +431,39 @@ async function xrpl(a: string): Promise<Observation> {
   })) as { result: { error?: string; ledger_index_min?: number; transactions?: XrplTx[] } };
   if (txr.result.error || !Array.isArray(txr.result.transactions)) throw new LookupError("xrplcluster.com could not list the account's history");
   const txs = txr.result.transactions;
-  const own = txs.find((t) => t.tx_json?.Account === a);
+  // Signed by this address: its own transactions (not one a delegate signed for it, not a Batch's inner
+  // transaction, which carries no signature), and those it signed as another account's delegate (XLS-75).
+  const inner = (t: XrplTx) => ((t.tx_json?.Flags ?? 0) & 0x40000000) !== 0;
+  const signed = txs.filter((t) => !inner(t) && ((t.tx_json?.Account === a && !t.tx_json?.Delegate) || t.tx_json?.Delegate === a));
+  const own = txs.some((t) => t.tx_json?.Account === a || t.tx_json?.Delegate === a);
   const notes: string[] = [];
-  // The master key signs an account's first transaction (a regular key or signer list needs it first).
-  // An Ed25519 master settles the curve only when no other key can sign: no regular key, no signer
-  // list, no multi-signed transaction. Otherwise the curve of the keys that sign is not known here.
-  const mine = txs.filter((t) => t.tx_json?.Account === a);
+  // The master key signs the first transaction this address signs: a regular key, a signer list or a
+  // delegate needs an earlier transaction of its own. An Ed25519 master settles the curve only when no
+  // other key has signed for it or can: no regular key, signer list, delegate, multi-signature or other
+  // signature (from a key since removed, perhaps).
   const isEd = (t: XrplTx) => !!t.tx_json?.SigningPubKey?.toUpperCase().startsWith("ED");
-  const edMaster = mine.length > 0 && isEd(mine[0]);
-  // A non-Ed25519 signature after an Ed25519 master came from another key (one since removed, perhaps).
-  const others = !!res.account_data?.RegularKey || !!res.signer_lists?.length || !mine.every(isEd);
-  if (edMaster && !others) notes.push("This account signs with an Ed25519 key, not secp256k1.");
-  if (edMaster && others) notes.push("Its master key is Ed25519, but other keys (a regular key or a signer list) sign for it too, and this page cannot tell their curves.");
-  const curve = edMaster ? (others ? "unknown" : "Ed25519") : undefined;
+  const edMaster = signed.length > 0 && isEd(signed[0]);
+  const disabled = ((res.account_data?.Flags ?? 0) & 0x00100000) !== 0;
+  let others = !!res.account_data?.RegularKey || !!res.signer_lists?.length || !signed.every(isEd) ||
+    txs.some((t) => t.tx_json?.Account === a && !!t.tx_json?.Delegate);
+  if (edMaster && !others && res.account_data) {
+    // A delegate (another account allowed to sign some transactions for it) can be on any curve. One
+    // page of 400 owned objects; a page that does not settle it leaves the curve unknown.
+    const del = (await postJson(url, { method: "account_objects", params: [{ account: a, type: "delegate", ledger_index: "validated", limit: 400, api_version: 2 }] })) as
+      { result: { account_objects?: { Account?: string }[]; marker?: unknown } };
+    // An error reply carries no list. The list also holds the grants made to this account (as a delegate).
+    others = !Array.isArray(del.result.account_objects) || del.result.account_objects.some((o) => o?.Account !== undefined ? o.Account === a : true) || del.result.marker !== undefined;
+  }
+  if (disabled) notes.push("Its master key is disabled, so a regular key or signer list moves its funds, and this page cannot tell their curves.");
+  else if (edMaster && !others) notes.push("This account signs with an Ed25519 key, not secp256k1.");
+  else if (edMaster) notes.push("Its master key is Ed25519, but another key has signed for it or can (a regular key, a signer list or a delegate), and this page cannot tell that key's curve.");
+  const curve = disabled || (edMaster && others) ? "unknown" : edMaster ? "Ed25519" : undefined;
+
   if (res.error === "actNotFound") {
     if (!own && txs.length >= 20) throw new LookupError("xrplcluster.com has more history than we read");
     if (!own && (txr.result.ledger_index_min ?? Infinity) > 32570) throw new LookupError("xrplcluster.com could not show full history");
-    return { sent: !!own, unused: !own, notes, source: seen(["xrplcluster.com"]), curve };
+    // A key that only signs as one of another account's multi-signature signers leaves no history here.
+    return { sent: own, unused: !own, notes: own ? notes : [...notes, XRPL_SIGNERS], source: seen(["xrplcluster.com"]), curve };
   }
 
   let S0: number | undefined;
@@ -460,7 +477,8 @@ async function xrpl(a: string): Promise<Observation> {
     S0 = 1;
   }
   if (S === undefined) throw new LookupError("xrplcluster.com gave no account data");
-  return { sent: S > S0 || !!own, notes, source: seen(["xrplcluster.com"]), curve };
+  const sent = S > S0 || own;
+  return { sent, notes: sent ? notes : [...notes, XRPL_SIGNERS], source: seen(["xrplcluster.com"]), curve };
 }
 
 // ---------------------------------------------------------------- TON, Hedera
@@ -503,8 +521,9 @@ async function hedera(a: string): Promise<Observation> {
 // A Hedera Key (protobuf, hedera-protobufs basic_types.proto): ed25519 = 2, ECDSA_secp256k1 = 7,
 // thresholdKey = 5 {threshold = 1, keys = 2}, keyList = 6 {keys = 1, repeated}, contractID = 1 and
 // delegatable_contract_id = 8 (the contract authorizes itself); RSA and ECDSA P-384 are other leaves.
-// Nesting is at most 15 levels; one primitive key's signatures count once toward a threshold.
-type HKey = { leaf: "ed" | "secp" | "contract" | "other"; id: string } | { need: number; keys: HKey[] };
+// Nesting is at most 15 levels. Like the node (DefaultKeyVerifier), every listed key that signs counts
+// toward a threshold, a key listed twice twice, and the threshold is clamped to [1, number of keys].
+type HKey = { leaf: "ed" | "secp" | "contract" | "other" } | { need: number; keys: HKey[] };
 
 export function hederaKeyTree(hex: unknown): HKey | null {
   // A Hedera transaction is at most 6 KB, so a real key is shorter than that.
@@ -542,10 +561,9 @@ export function hederaKeyTree(hex: unknown): HKey | null {
     const fs = fields(start, end);
     if (fs.length !== 1 || fs[0][1] !== 2) throw new Error("oneof");
     const [n, , s, e] = fs[0];
-    const id = hex.slice(2 * s, 2 * e).toLowerCase();
-    if (n === 2) return { leaf: "ed", id };
-    if (n === 7) return { leaf: "secp", id };
-    if (n === 1 || n === 8) return { leaf: "contract", id };
+    if (n === 2) return { leaf: "ed" };
+    if (n === 7) return { leaf: "secp" };
+    if (n === 1 || n === 8) return { leaf: "contract" };
     if (n === 6) {
       const keys = list(s, e, depth);
       return { need: keys.length, keys };
@@ -556,7 +574,7 @@ export function hederaKeyTree(hex: unknown): HKey | null {
       const ks = parts.find((f) => f[0] === 2 && f[1] === 2);
       return { need, keys: ks ? list(ks[2], ks[3], depth) : [] };
     }
-    return { leaf: "other", id };
+    return { leaf: "other" };
   };
   try {
     return key(0, b.length, 0);
@@ -569,7 +587,7 @@ export function hederaKeyTree(hex: unknown): HKey | null {
 const satisfiedBy = (k: HKey, kind: "secp"): boolean =>
   "leaf" in k
     ? k.leaf === kind
-    : k.need > 0 && new Set(k.keys.filter((c) => satisfiedBy(c, kind)).map((c, i) => ("leaf" in c ? c.id : `#${i}`))).size >= k.need;
+    : k.keys.length > 0 && k.keys.filter((c) => satisfiedBy(c, kind)).length >= Math.max(1, Math.min(k.need, k.keys.length));
 const onlyEd = (k: HKey): boolean => ("leaf" in k ? k.leaf === "ed" : k.keys.length > 0 && k.keys.every(onlyEd));
 
 // ---------------------------------------------------------------- NEAR

@@ -223,4 +223,17 @@ test("XRPL: a key of unknown curve is public but neither red nor 'not named'", (
   const v = verdictFor(xrp, obs({ sent: true, curve: "unknown" }));
   assert.deepEqual([v.flag, v.tone], ["Public, curve unknown", "info"]);
   assert.doesNotMatch(v.body.join(" "), /curve the 3 December warning is about|was not named/);
+  // No advice to replace a key whose curve is not known, or a master key known to be Ed25519.
+  assert.doesNotMatch(v.actions.join(" "), /disable the exposed master key|regular key\)/);
+  assert.match(v.actions.join(" "), /check which kind of key signs for this account/);
+  // A key that signs only for other accounts leaves no history: XRPL's green titles do not say the key is off-chain.
+  for (const o of [obs({ sent: false, unused: true }), obs({ sent: false })])
+    assert.doesNotMatch(verdictFor(xrp, o).title, /not on-chain|No public key on-chain/);
+});
+
+test("Hedera: a contract key is the Contract result, with no card", () => {
+  const hbar: Detected = { chain: "hbar", kind: "account", label: "HBAR", address: "0.0.3045981" };
+  const v = verdictFor(hbar, obs({ sent: null, contract: { owners: [] } }));
+  assert.equal(v.flag, "Contract");
+  assert.doesNotMatch(v.title, /public key/);
 });

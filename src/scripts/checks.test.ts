@@ -332,33 +332,73 @@ test("Hedera: a key list or threshold key is read for its curves", async () => {
   assert.deepEqual([mixed.sent, mixed.curve], [true, undefined]);
   assert.match(mixed.notes.join(" "), /cannot tell which curves/);
   assert.equal((await run("zz")).curve, undefined);
-  // One key listed twice counts once: 2-of-3 with the same secp256k1 key twice is not satisfied by it.
-  assert.equal((await run(threshold(2, [leaf("3a"), leaf("3a"), edLeaf]))).curve, undefined);
-  // A contract key: the contract's code controls the account.
-  const contract = await run("0a0518ddf4b901");
-  assert.deepEqual([contract.contract, contract.curve], [{ owners: [] }, undefined]);
+  // As on the node (DefaultKeyVerifier), a key listed twice counts twice: secp256k1 alone meets this 2-of-3.
+  assert.equal((await run(threshold(2, [leaf("3a"), leaf("3a"), edLeaf]))).curve, "secp256k1");
+  // A threshold above the number of keys is clamped to it.
+  assert.equal((await run(threshold(5, [leaf("3a", "ab"), leaf("3a", "ac")]))).curve, "secp256k1");
+  // A contract key, plain (field 1) or delegatable (field 8): the contract's code controls the account.
+  for (const key of ["0a0518ddf4b901", "420518ddf4b901"]) {
+    const contract = await run(key);
+    assert.deepEqual([contract.contract, contract.curve], [{ owners: [] }, undefined], key);
+  }
+  const vlen = (n: number) => { let s = ""; do { let b = n & 0x7f; n >>>= 7; if (n) b |= 0x80; s += b.toString(16).padStart(2, "0"); } while (n); return s; };
+  const field = (tag: string, body: string) => tag + vlen(body.length / 2) + body;
+  const keyList = (keys: string[]) => field("32", keys.map((k) => field("0a", k)).join(""));
+  const edKey = "1220" + "cd".repeat(32);
+  // Nesting: Hedera allows 15 levels of key lists, and no more.
+  const nest = (n: number) => { let k = edKey; for (let i = 0; i < n; i++) k = keyList([k]); return k; };
+  assert.equal((await run(nest(15))).curve, "Ed25519");
+  assert.equal((await run(nest(16))).curve, undefined);
+  // A key longer than a Hedera transaction (6 KB) is not read: 150 Ed25519 keys are, 200 are not.
+  assert.equal((await run(keyList(Array(150).fill(edKey)))).curve, "Ed25519");
+  assert.equal((await run(keyList(Array(200).fill(edKey)))).curve, undefined);
 });
 
-test("XRPL: Ed25519 only when the master key is and no regular key, signer list or multi-signature can sign", async () => {
-  const A = "rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh";
+test("XRPL: Ed25519 only when the master key is and no other key has signed for it or can", async () => {
+  const A = "rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh", B = "rPEPPER7kfTD9w2To4CQk6UCfuHM9c6GDY";
   const xrp: Detected = { chain: "xrp", kind: "account", label: "XRP", address: A };
-  const tx = (k: string) => ({ tx_json: { Account: A, SigningPubKey: k } });
-  const ED = "ED" + "AB".repeat(32), SECP = "02" + "AB".repeat(32);
-  const run = async (txs: unknown[], regular?: string) => {
-    stub({ "xrplcluster.com": (_u, b) => json(b.method === "account_info"
-      ? { result: { account_data: { Sequence: 5, ...(regular ? { RegularKey: regular } : {}) } } }
-      : { result: { ledger_index_min: 1, transactions: txs } }) });
+  const tx = (k: string, extra: object = {}) => ({ tx_json: { Account: A, SigningPubKey: k, ...extra } });
+  const ED = "ED" + "AB".repeat(32), SECP = "02" + "AB".repeat(32), INNER = 0x40010000;
+  type Opt = { regular?: string; flags?: number; signers?: unknown[]; delegates?: unknown[]; marker?: boolean; missing?: boolean; objError?: boolean };
+  const run = async (txs: unknown[], o: Opt = {}) => {
+    stub({ "xrplcluster.com": (_u, b) => json(
+      b.method === "account_info"
+        ? (assert.equal(b.params[0].signer_lists, true), o.missing ? { result: { error: "actNotFound" } }
+          : { result: { account_data: { Sequence: 5, Flags: o.flags ?? 0, ...(o.regular ? { RegularKey: o.regular } : {}) }, ...(o.signers ? { signer_lists: o.signers } : {}) } })
+        : b.method === "account_objects"
+        ? (assert.equal(b.params[0].type, "delegate"), o.objError ? { result: { error: "invalidParams" } } : { result: { account_objects: o.delegates ?? [], ...(o.marker ? { marker: "m" } : {}) } })
+        : { result: { ledger_index_min: 1, transactions: txs } }) });
     return lookup(xrp);
   };
   assert.equal((await run([tx(ED), tx(ED)])).curve, "Ed25519");
   // The master key signs first; a secp256k1 master is the default curve.
   assert.equal((await run([tx(SECP), tx(ED)])).curve, undefined);
-  // An Ed25519 master with a regular key, a signer list or a multi-signed transaction: curve unknown, never red.
-  assert.equal((await run([tx(ED), tx(ED)], "rPEPPER7kfTD9w2To4CQk6UCfuHM9c6GDY")).curve, "unknown");
-  assert.equal((await run([tx(ED), tx("")])).curve, "unknown");
-  assert.equal((await run([tx(ED), tx(SECP)])).curve, "unknown");
-  stub({ "xrplcluster.com": (_u, b) => json(b.method === "account_info"
-    ? (assert.equal(b.params[0].signer_lists, true), { result: { account_data: { Sequence: 5 }, signer_lists: [{ SignerEntries: [] }] } })
-    : { result: { ledger_index_min: 1, transactions: [tx(ED)] } }) });
-  assert.equal((await lookup(xrp)).curve, "unknown");
+  // Another key has signed for it or can: a regular key, a signer list, a multi-signature, another
+  // signature, a delegate (or a page of objects that does not rule one out), a delegate's signature.
+  for (const [txs, o, why] of [
+    [[tx(ED), tx(ED)], { regular: B }, "regular key"],
+    [[tx(ED)], { signers: [{ SignerEntries: [] }] }, "signer list"],
+    [[tx(ED), tx("")], {}, "multi-signed"],
+    [[tx(ED), tx(SECP)], {}, "a later secp256k1 signature"],
+    [[tx(ED)], { delegates: [{ Account: A, Authorize: B }] }, "delegate"],
+    [[tx(ED)], { marker: true }, "delegates not ruled out"],
+    [[tx(ED)], { objError: true }, "delegates not read"],
+    [[tx(ED), tx(SECP, { Delegate: B })], {}, "a delegate signed for it"],
+  ] as [unknown[], Opt, string][]) {
+    const r = await run(txs, o);
+    assert.equal(r.curve, "unknown", why);
+  }
+  // A grant to this account (it is someone else's delegate) is no other key for it.
+  assert.equal((await run([tx(ED)], { delegates: [{ Account: B, Authorize: A }] })).curve, "Ed25519");
+  // A disabled master key does not decide, whatever its curve.
+  assert.equal((await run([tx(SECP)], { flags: 0x00100000, signers: [{}] })).curve, "unknown");
+  // A Batch's inner transactions carry no signature: they are neither the master's nor another key's.
+  assert.equal((await run([tx(ED), tx("", { Flags: INNER })])).curve, "Ed25519");
+  assert.equal((await run([tx("", { Flags: INNER }), tx(ED)])).curve, "Ed25519");
+  // A key that signed only as another account's delegate is on-chain; a signer-only key is hedged.
+  const delegate = await run([{ tx_json: { Account: B, Delegate: A, SigningPubKey: SECP } }], { missing: true });
+  assert.deepEqual([delegate.sent, delegate.curve], [true, undefined]);
+  const none = await run([], { missing: true });
+  assert.deepEqual([none.sent, none.unused], [false, true]);
+  assert.match(none.notes.join(" "), /multi-signature signers, would not show here/);
 });
