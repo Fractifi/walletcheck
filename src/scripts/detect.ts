@@ -30,6 +30,20 @@ export interface Detected {
 
 export type Secret = "seed" | "private-key" | "extended-key" | "hex64";
 
+/**
+ * A bare 64-hex string that could be a NEAR implicit account ID: lower case, as NEAR account IDs
+ * are, and a point on the Ed25519 curve, as the key it spells out must be to sign. About half of
+ * all private keys pass this too, so it only decides whether the page may offer the visitor a
+ * NEAR lookup after its private-key warning; it never sends anything by itself.
+ */
+export function nearImplicit(raw: string): string | null {
+  const s = raw.trim();
+  if (!/^[0-9a-f]{64}$/.test(s)) return null;
+  const bytes = new Uint8Array(32);
+  for (let i = 0; i < 32; i++) bytes[i] = parseInt(s.slice(2 * i, 2 * i + 2), 16);
+  return onEd25519Curve(bytes) ? s : null;
+}
+
 export type Detection =
   | { ok: true; found: Detected }
   | { ok: false; secret: Secret }

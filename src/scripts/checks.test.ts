@@ -237,6 +237,37 @@ test("NEAR: a missing named account is 'no account', even when the key list is e
   assert.deepEqual([u.sent, u.unused, u.missing], [false, true, undefined]);
 });
 
+// Fireblocks' public experiment (1 October 2026): an implicit account that moved from its Ed25519 key to ML-DSA-65.
+const IMPLICIT = "fdffb331840d8fe4830dcc95b533fde827ce662e27f2780ccc2628faddff9215";
+const IMPLICIT_KEY = "ed25519:J6WHpBTJbvhA14C3ZtJcUFTtyJfe2ugX3cpze5Yr3gV2";
+
+test("NEAR implicit: the ID is its first key; once that key is removed, the page says so and says to keep the account open", async () => {
+  const run = async (ks: unknown[], last?: string) => {
+    stub({ "rpc.mainnet.fastnear.com": nearRpc(acct(), { "": keys(ks, last) }) });
+    return lookup(nearAcct(IMPLICIT, "implicit"));
+  };
+  const rotated = await run([FA(PQ)]);
+  assert.deepEqual([rotated.sent, rotated.curve], [true, "ML-DSA-65"]);
+  assert.match(rotated.notes[0], /implicit account: its ID is the Ed25519 public key it was created with/);
+  assert.match(rotated.notes[1], /no longer controls the account.*keep the account open/);
+  const original = await run([FA(IMPLICIT_KEY), FA(PQ)]);
+  assert.equal(original.curve, "Ed25519");
+  assert.match(original.notes[0], /implicit account/);
+  assert.doesNotMatch(original.notes.join(" "), /no longer controls/);
+  // Not every key was read: the page cannot say the first key is gone.
+  assert.doesNotMatch((await run([FA(ED(2))], ED(2))).notes.join(" "), /no longer controls/);
+  // A named account gets none of this.
+  stub({ "rpc.mainnet.fastnear.com": nearRpc(acct(), { "": keys([FA(PQ)]) }) });
+  assert.doesNotMatch((await lookup(nearAcct())).notes.join(" "), /implicit/);
+});
+
+test("NEAR implicit: no account yet means its key is public anyway", async () => {
+  stub({ "rpc.mainnet.fastnear.com": nearRpc(missing, { "": keys([]) }) });
+  const o = await lookup(nearAcct(IMPLICIT, "implicit"));
+  assert.equal(o.missing, true);
+  assert.match(o.notes.join(" "), /A payment to it would create one controlled by the Ed25519 key the ID spells out/);
+});
+
 test("NEAR: a funded 0u account that is not set up yet has published no key", async () => {
   for (const list of [keys([]), { error: { cause: { name: "UNINITIALIZED_ACCOUNT" } } }]) {
     stub({ "rpc.mainnet.fastnear.com": nearRpc(acct({ state: "uninitialized", bootstrap_nonce: 0 }), { "": list }) });

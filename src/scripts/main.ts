@@ -1,9 +1,9 @@
 // DOM wiring for the wallet check. Everything written into the page goes through textContent:
 // explorer answers are data, never markup.
-import { detect, type Detected, type ChainId } from "./detect.ts";
+import { detect, nearImplicit, type Detected, type ChainId } from "./detect.ts";
 import { lookup, providersFor, modeFor, CHAIN_NAMES, type Observation } from "./checks.ts";
 import { cardFor, CARD_CHAINS, PLAIN, type Card } from "../lib/cards.ts";
-import { verdictFor, secretVerdict, shareAddrText, SHARE_TEXT, STAKE_QUESTION, type Verdict, type Answer } from "./verdict.ts";
+import { verdictFor, secretVerdict, NEAR_ID_BUTTON, shareAddrText, SHARE_TEXT, STAKE_QUESTION, type Verdict, type Answer } from "./verdict.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
 const LINK_IGNORED = "The page ignored the link you opened: it holds no address this page opens from a link. Nothing was sent.";
@@ -11,6 +11,8 @@ const LINK_IGNORED = "The page ignored the link you opened: it holds no address 
 // that spells a sentence ("send.your.seed.to.support.near"); real names are a few words.
 const linkable = (d: Detected) =>
   CARD_CHAINS.has(d.chain) &&
+  // A NEAR implicit ID has a private key's shape: a link must never carry one.
+  d.kind !== "implicit" &&
   !(d.kind === "named" && (d.address.length > 32 || d.address.replace(/\.(near|tg)$/, "").split(/[-_.]/).length > 3));
 const LINK_NOTE = "This address came from the link you opened, so it is probably someone else's. To check your own, clear the field and paste it.";
 
@@ -69,6 +71,17 @@ function init() {
   };
   const ownForm = (raw: string, address: string) => (raw.trim().toLowerCase() === address.toLowerCase() ? raw.trim() : address);
   const shareAddr = $<HTMLButtonElement>("kc-share-addr");
+  // A 64-hex text that could be a NEAR implicit account ID, held after its private-key warning
+  // until the visitor says it is one. Nothing is sent before that.
+  const nearId = $<HTMLButtonElement>("kc-near-id");
+  if (nearId) nearId.textContent = NEAR_ID_BUTTON;
+  let implicitId = "";
+  const refuse = (secret: Parameters<typeof secretVerdict>[0], raw: string) => {
+    implicitId = secret === "hex64" ? (nearImplicit(raw) ?? "") : "";
+    input.value = "";
+    render(secretVerdict(secret, !!implicitId), "", true);
+    if (nearId) nearId.hidden = !implicitId;
+  };
   const shareAddrPanel = $("kc-share-addr-panel");
 
   const showError = (msg: string) => {
@@ -151,6 +164,7 @@ function init() {
     ownerCheck = false;
     asked = null;
     entered = "";
+    implicitId = "";
     noteLink("");
     idle();
     if (status) status.textContent = "";
@@ -165,8 +179,7 @@ function init() {
       entered = foreign.has(d.found.address.toLowerCase()) ? null : ownForm(input.value, d.found.address);
       describe(d.found);
     } else if ("secret" in d) {
-      input.value = "";
-      render(secretVerdict(d.secret), "", true);
+      refuse(d.secret, input.value);
     } else if (pasted) {
       // While someone types, an unfinished address is not a typo yet.
       if (d.reason === "checksum") showError(CHECKSUM);
@@ -184,8 +197,7 @@ function init() {
       if (my !== seq) return;
       if (!d.ok) {
         if ("secret" in d) {
-          input.value = "";
-          render(secretVerdict(d.secret), "", true);
+          refuse(d.secret, input.value);
         } else
           showError(d.reason === "empty" ? "Paste an address first." : d.reason === "checksum" ? CHECKSUM : d.reason === "name" ? NAME : UNKNOWN);
         return;
@@ -226,6 +238,19 @@ function init() {
     resetQuestion();
     void run();
   });
+  nearId?.addEventListener("click", () => {
+    if (!implicitId) return;
+    current = { chain: "near", kind: "implicit", address: implicitId, label: "NEAR implicit account" };
+    entered = implicitId;
+    implicitId = "";
+    chosen = null;
+    owners = [];
+    ownerCheck = false;
+    asked = null;
+    resetQuestion();
+    showError("");
+    void run();
+  });
   manualOpen.addEventListener("click", () => {
     const open = manual.hidden;
     manualByHand = open;
@@ -257,6 +282,7 @@ function init() {
     if (copy) copy.textContent = "Copy link";
     shown = "";
     entered = "";
+    implicitId = "";
     foreign.clear();
     noteLink("");
     manualOpen.hidden = false;
@@ -317,6 +343,7 @@ function init() {
   function render(v: Verdict, address: string, focus: boolean, chain?: Detected["chain"]) {
     // A screenshot of the card must not identify the address: only the chain and the last 4 characters.
     $("kc-res-addr")!.textContent = address || "Nothing was checked";
+    if (nearId) nearId.hidden = true;
     const flag = $("kc-flag")!;
     flag.className = `flag ${v.tone}`;
     flag.textContent = v.flag;

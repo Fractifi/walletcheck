@@ -187,11 +187,15 @@ test("NEAR: no account, and no full-access key, say so plainly", () => {
   assert.equal(verdictFor(nearD, obs({ sent: false, keyless: true })).title, "Nobody holds a full-access key for this account.");
 });
 
-test("a 64-hex string: the NEAR line says the ID is the starting key, and that other keys may control it now", () => {
-  const v = secretVerdict("hex64");
-  assert.match(v.body.join(" "), /Ed25519 public key the account started with/);
-  assert.doesNotMatch(v.body.join(" "), /nothing to check/);
-  assert.match(v.body.join(" "), /may have other keys by now/);
+test("a 64-hex string: the NEAR line offers the lookup only when the text could be an account ID, and says where it goes", () => {
+  const no = secretVerdict("hex64");
+  assert.match(no.body.join(" "), /Ed25519 public key the account started with/);
+  assert.match(no.body.join(" "), /This one cannot be looked up/);
+  assert.doesNotMatch(no.body.join(" "), /button/);
+  const offer = secretVerdict("hex64", true);
+  assert.match(offer.body.join(" "), /and only then, press the button below: it sends the ID to rpc\.mainnet\.fastnear\.com/);
+  assert.match(offer.body.join(" "), /Never press it for a private key/);
+  assert.equal(offer.flag, "Not an address");
 });
 
 test("NEAR: a contract account's card never says it has no key, and its action fits NEAR", () => {
