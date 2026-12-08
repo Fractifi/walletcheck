@@ -18,7 +18,7 @@ const LINK_NOTE = "This address came from the link you opened, so it is probably
 
 const CHECKSUM = "This looks like an address with a typo: its checksum does not match. Copy it again from your wallet.";
 const NAME = "Names like this are not looked up, because that would send the name to another service. Paste the address your wallet shows for it.";
-const UNKNOWN = "We do not recognize this format. The table below lists every coin the check covers.";
+const UNKNOWN = "We do not recognize this format. \"Which coins we check\", further down, lists every coin the check covers.";
 const SAFE_OWNER =
   "As an owner of a smart contract wallet, it signs that wallet's transactions off-chain, and the signatures are published inside the wallet's own transactions. If it has signed one, its key is public even though it never sent a transaction itself.";
 
@@ -119,7 +119,8 @@ function init() {
     const loadAddr = $("kc-load-addr");
     if (loadAddr) loadAddr.textContent = end ? `${CHAIN_NAMES[d.chain]}, address ending ${end}` : `${CHAIN_NAMES[d.chain]} account`;
     steps.replaceChildren(
-      ...[`Recognized as ${d.label}`, `Asking ${list(providersFor(d))}`, "Reading the answer"].map((t) => Object.assign(document.createElement("li"), { textContent: t })),
+      // The box above already names the chain picked under "Also valid on"; d.label is the format's first chain.
+      ...[`Recognized as ${label.textContent || d.label}`, `Asking ${list(providersFor(d))}`, "Reading the answer"].map((t) => Object.assign(document.createElement("li"), { textContent: t })),
     );
     step(1);
     load.hidden = false;
@@ -402,6 +403,8 @@ function init() {
     $("kc-src")!.textContent = v.source ?? "";
     // The offer sits under a real result: not under a refused secret, and not between a card and its question.
     $("kc-cta")!.hidden = !address || !!v.ask || v.flag === "No account";
+    // "Your address was never sent" belongs under a checked address, not under a refused secret.
+    $("kc-side-note")!.hidden = !address;
     const next = $("kc-next")!;
     const toCheck = v.next ?? (ownerCheck ? owners : []);
     next.replaceChildren(

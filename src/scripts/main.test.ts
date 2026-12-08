@@ -78,6 +78,7 @@ test("a real result shows the offer", async () => {
   await check();
   assert.equal(byId["kc-result"].hidden, false);
   assert.equal(byId["kc-cta"].hidden, false);
+  assert.equal(byId["kc-side-note"].hidden, false);
 });
 
 test("a pasted secret keeps its warning, clears the field and the old address's lines, and shows no offer", async () => {
@@ -88,6 +89,7 @@ test("a pasted secret keeps its warning, clears the field and the old address's 
   assert.equal(byId["kc-result"].hidden, false);
   assert.match(byId["kc-title"].textContent, /recovery phrase/);
   assert.equal(byId["kc-cta"].hidden, true);
+  assert.equal(byId["kc-side-note"].hidden, true, "no \"your address was never sent\" under a refused secret");
   assert.equal(byId["kc-who"].textContent, "");
 });
 

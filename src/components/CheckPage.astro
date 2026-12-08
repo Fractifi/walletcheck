@@ -44,9 +44,9 @@ const SHOWN = ['btc', 'eth', 'usdt', 'usdc', 'xrp', 'sol', 'doge'];
     <div class="dots dots--hero" aria-hidden="true"><div class="dots-i"></div></div>
     <div class="kc-hero-in">
       <div class="kc-head">
-        <a class="kc-pill" href={PQ_URL} target="_blank" rel="noopener"><b>2 December</b><span class="kc-pill-l">The US government urged an immediate move to post-quantum cryptography.</span><span class="kc-pill-s">US urges a post-quantum move.</span><span class="kc-pill-go">See the timeline</span></a>
+        <a class="kc-pill" href={PQ_URL} target="_blank" rel="noopener"><b>2 December</b><span class="kc-pill-l">The NSA urged national security systems to move to post-quantum cryptography immediately.</span><span class="kc-pill-s">NSA urged a post-quantum move.</span><span class="kc-pill-go">See the timeline</span></a>
         <h1 class="kc-h1">Check if your wallet’s public key is exposed</h1>
-        <p class="kc-lede">Paste any address from the 50 largest coins. Get the answer in seconds, and what to do next.</p>
+        <p class="kc-lede">Check each address that holds coins, on any of the 50 largest coins. For most, the answer comes in seconds, with what to do next.</p>
       </div>
 
       <form class="kc" id="kc-form" novalidate autocomplete="off" data-share-url={shareUrl}>
@@ -70,7 +70,7 @@ const SHOWN = ['btc', 'eth', 'usdt', 'usdc', 'xrp', 'sol', 'doge'];
             <li>Free</li>
             <li>Runs in your browser</li>
             <li>We never see your address</li>
-            <li><a href={REPO} rel="noopener">Open source</a></li>
+            <li><a href={REPO} rel="noopener">Public source code</a></li>
           </ul>
           <p class="kc-hint" id="kc-hint">Public address only. No honest site asks for your recovery phrase or private key, and this one never will.</p>
           <p class="kc-links"><a class="link-u" href="/demo">See an example result</a><button class="btn-link link-u" type="button" id="kc-manual-open" aria-expanded="false" aria-controls="kc-manual">Rather not look it up? Answer one question instead</button></p>
@@ -119,7 +119,7 @@ const SHOWN = ['btc', 'eth', 'usdt', 'usdc', 'xrp', 'sol', 'doge'];
                 <a class="btn btn-primary" href={BOOKING_URL} target="_blank" rel="noopener noreferrer">Book a free security evaluation</a>
                 <a class="btn btn-secondary" href={SERVICE_URL} target="_blank" rel="noopener">Our post-quantum migration service</a>
               </div>
-              <div class="kc-side-note">
+              <div class="kc-side-note" id="kc-side-note">
                 <p>This check ran in your browser. Your address was never sent to our servers. <a class="link-u" href="#privacy" data-open>How it works</a></p>
               </div>
             </aside>
@@ -151,11 +151,11 @@ const SHOWN = ['btc', 'eth', 'usdt', 'usdc', 'xrp', 'sol', 'doge'];
   <section class="kc-sec" data-accent="white">
     <div class="kc-wrap">
       <p class="tag">What the check can tell you</p>
-      <h2 class="kc-h2">An attack starts from a public key.<br /><span>Here is whether yours is.</span></h2>
+      <h2 class="kc-h2">An attack starts from a public key.<br /><span>Here is whether yours is out in the open.</span></h2>
       <div class="kc-cards">
-        <div class="kc-card"><span class="flag ok">Not exposed</span><p class="kc-card-t">Your key is still hidden.</p><p>The address has received but never sent, so the chain only shows a hash of its public key.</p></div>
-        <div class="kc-card"><span class="flag bad">Exposed</span><p class="kc-card-t">Your key is on the chain.</p><p>The address has sent at least once, and that put its public key on the chain for anyone to read.</p></div>
-        <div class="kc-card"><span class="flag info">Public by design</span><p class="kc-card-t">The key was never hidden.</p><p>Some address types show the key from the start, such as Solana addresses, which are the key itself.</p></div>
+        <div class="kc-card"><span class="flag ok">Not exposed</span><p class="kc-card-t">No transaction has shown your key.</p><p>The address has received but never sent, so the chain shows only a hash of its public key. A signature made elsewhere can still reveal it.</p></div>
+        <div class="kc-card"><span class="flag bad">Exposed</span><p class="kc-card-t">Your key is public.</p><p>The address has sent at least once, so anyone can read or work out its public key. On the curve Bitcoin and Ethereum use, this shows as Exposed; on other curves, as Key public.</p></div>
+        <div class="kc-card"><span class="flag info">Public by design</span><p class="kc-card-t">The key was never hidden.</p><p>Some addresses show the key from the start, such as Solana addresses, which are the key itself. A Bitcoin Taproot (bc1p) address does too, and shows as Exposed by design.</p></div>
       </div>
     </div>
   </section>
@@ -165,8 +165,8 @@ const SHOWN = ['btc', 'eth', 'usdt', 'usdc', 'xrp', 'sol', 'doge'];
       <div class="kc-band">
         <div class="kc-band-txt">
           <p class="tag">For exchanges, funds and treasury teams</p>
-          <h2 class="kc-h2">Hold coins for others? The advice is to migrate within weeks.</h2>
-          <p>For anyone who holds coins for others, Justin Drake's advice is to stop exposing keys and migrate within 8 to 12 weeks. Greywick Digital helps exchanges, funds and treasury teams plan their move to post-quantum signatures.</p>
+          <h2 class="kc-h2">Hold coins for others? Justin Drake advises migrating within weeks.</h2>
+          <p>For anyone who holds coins for others, Ethereum researcher <a class="link-u" href={DRAKE_1} target="_blank" rel="noopener noreferrer">Justin Drake</a> advises stopping key exposure, by using a fresh address for every spend, and migrating within weeks (he suggests 8 to 12). He is not affiliated with Greywick Digital and has not reviewed this page. Greywick Digital helps exchanges, funds and treasury teams plan their move to post-quantum signatures.</p>
         </div>
         <div class="kc-band-act">
           <a class="btn btn-primary" href={BOOKING_URL} target="_blank" rel="noopener noreferrer">Book a free 30-minute evaluation</a>
@@ -276,7 +276,7 @@ const SHOWN = ['btc', 'eth', 'usdt', 'usdc', 'xrp', 'sol', 'doge'];
           <p>Greywick Digital builds tokenization engines on Canton Network. We made this check because people deserve a calm answer to whether they are affected, from a tool built to need as little trust as possible: it never stores your address, sends it only to the explorers it names (and to X only if you choose Share with my address), and runs in your browser, from <a href={REPO} rel="noopener">source code anyone can read</a>.</p>
         </details>
       </div>
-      <p class="tbl-note">Information only, not financial or legal advice. Quotes of Justin Drake and the Ethereum Foundation come from their own posts, linked where this page first cites them. Neither is affiliated with Greywick Digital or has reviewed this page. The check cannot see keys revealed by signatures someone else put on-chain (a permit, a multisig approval, a gasless order), in signed messages, through an extended public key shared with an app, or on chains it does not check.</p>
+      <p class="tbl-note">Information only, not financial or legal advice. Quotes of Justin Drake and the Ethereum Foundation come from their own posts, linked where this page first cites them. Neither is affiliated with Greywick Digital or has reviewed this page. Coin names and logos are their owners' trademarks and imply no endorsement of this page. The check cannot see keys revealed by signatures someone else put on-chain (a permit, a multisig approval, a gasless order), in signed messages, through an extended public key shared with an app, or on chains it does not check.</p>
     </div>
   </section>
 
