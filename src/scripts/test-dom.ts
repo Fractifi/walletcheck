@@ -18,7 +18,7 @@ export class El {
   querySelector(sel: string) { return this.querySelectorAll(sel)[0] ?? null; }
   querySelectorAll(sel: string) { return this.children.filter((c) => typeof c === "object" && c.tag === sel); }
   focus() { (globalThis as any).focusedId = this.id; }
-  scrollIntoView() {}
+  scrollIntoView() { (globalThis as any).scrolledId = this.id; }
 }
 export class FakeInput extends El {
   // Like a real one-line <input>: setting the value drops line breaks.
@@ -30,7 +30,7 @@ const IDS = [
   "kc-form", "kc-input", "kc-field", "kc-err", "kc-detect", "kc-label", "kc-note", "kc-alt", "kc-who", "kc-go",
   "kc-manual", "kc-manual-open", "kc-result", "kc-copy", "kc-status", "kc-clear", "kc-res-addr", "kc-flag",
   "kc-title", "kc-body", "kc-do", "kc-do-h", "kc-src", "kc-cta", "kc-next", "kc-share-x", "kc-share-addr",
-  "kc-share-addr-panel", "kc-share-addr-x", "kc-share-addr-warn",
+  "kc-share-addr-panel", "kc-share-addr-x", "kc-share-addr-warn", "kc-link-note",
 ];
 
 /** Builds the page's elements and browser globals; call before importing main.ts. */

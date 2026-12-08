@@ -1,0 +1,146 @@
+{
+ "btc-exposed": {
+  "text": "ac2ba1904207a298",
+  "png": "91f6fe7da6618343"
+ },
+ "btc-hidden": {
+  "text": "e921bc20dbdb7d79",
+  "png": "547584c18acb6ca8"
+ },
+ "btc-exposed-by-design": {
+  "text": "75afbe99c3118c88",
+  "png": "de3d5d38afc163c1"
+ },
+ "ltc-exposed": {
+  "text": "8510366cc06d8ba6",
+  "png": "b63b7458846cb53d"
+ },
+ "ltc-hidden": {
+  "text": "26a635eab86e0291",
+  "png": "7d98ac6bc4659b07"
+ },
+ "ltc-exposed-by-design": {
+  "text": "6696dd74ed83dd62",
+  "png": "540a4ac7dd021242"
+ },
+ "doge-exposed": {
+  "text": "73be79e55426b0c9",
+  "png": "c90a8a96afa62298"
+ },
+ "doge-hidden": {
+  "text": "2d45de1237d8f319",
+  "png": "911d2db695574585"
+ },
+ "bch-exposed": {
+  "text": "6f9fb336a9752b85",
+  "png": "9a59b0c16356c85b"
+ },
+ "bch-hidden": {
+  "text": "cf0286ca7cd50cae",
+  "png": "dbf5539a168a715a"
+ },
+ "zec-exposed": {
+  "text": "fc502d1798e973ca",
+  "png": "96ae79ce9d6020c3"
+ },
+ "zec-hidden": {
+  "text": "e3c56868f5ebf1ab",
+  "png": "73f1101766508719"
+ },
+ "evm-exposed": {
+  "text": "9e95fed2220f0a33",
+  "png": "89d7cabb3b63b97b"
+ },
+ "evm-hidden": {
+  "text": "6947df3842bfea7f",
+  "png": "1641697ccde1a160"
+ },
+ "tron-exposed": {
+  "text": "d970a6d4bcbc70b1",
+  "png": "bf5a87faaacc4e31"
+ },
+ "tron-hidden": {
+  "text": "3bb58970773a3b73",
+  "png": "2ce937abaac9a5d1"
+ },
+ "avax-xp-exposed": {
+  "text": "9b546645e8c17bf8",
+  "png": "5ad1cf0abd3d2445"
+ },
+ "avax-xp-hidden": {
+  "text": "caaaf621127c95d1",
+  "png": "4d7c4121ac505a57"
+ },
+ "cro-pos-exposed": {
+  "text": "9e56f1269bd976fd",
+  "png": "16897046190b9cf6"
+ },
+ "cro-pos-hidden": {
+  "text": "c586ddfc76416a36",
+  "png": "316432cb6fe787f5"
+ },
+ "xrp-exposed": {
+  "text": "b3f8826cdfa26964",
+  "png": "892e97345cc94515"
+ },
+ "xrp-key-public": {
+  "text": "8f1dd07d8add0156",
+  "png": "e630280d06d859d0"
+ },
+ "xrp-hidden": {
+  "text": "910673849e76951b",
+  "png": "5da3df6e15441e7b"
+ },
+ "ton-key-public": {
+  "text": "770424d981153421",
+  "png": "359e3324f7c716ec"
+ },
+ "ton-hidden": {
+  "text": "45ac9c7d1911dc4d",
+  "png": "268235b81b67a78f"
+ },
+ "hbar-exposed-by-design": {
+  "text": "fa82f5bc53c8f81e",
+  "png": "7888667e311bb630"
+ },
+ "hbar-public-by-design": {
+  "text": "abf526f6f7227e02",
+  "png": "35bb85af45052fc2"
+ },
+ "hbar-hidden": {
+  "text": "77a6ff228fc000f9",
+  "png": "3384ed2ea693f1c0"
+ },
+ "near-exposed-by-design": {
+  "text": "ee5f7e1f43ec2c90",
+  "png": "26add628726a8d10"
+ },
+ "near-public-by-design": {
+  "text": "5f0ca13d6aab0ef2",
+  "png": "93b85863a2366940"
+ },
+ "near-hidden": {
+  "text": "1db0dff7ba5d2683",
+  "png": "e98ffe26b2254901"
+ },
+ "near-post-quantum": {
+  "text": "b80f5827e5b6b856",
+  "png": "8ecfaa9399f6dba6"
+ },
+ "sol-public-by-design": {
+  "text": "e0d78551ccaa07d4",
+  "png": "d93c6ca23ca52aca"
+ },
+ "xlm-public-by-design": {
+  "text": "c9ff1ac3b0c316b5",
+  "png": "25ee1e2ecbb0cfe7"
+ },
+ "tao-public-by-design": {
+  "text": "09b9b9679152a1c1",
+  "png": "3b2bb089f4d67bbd"
+ },
+ "xmr-public-by-design": {
+  "text": "9235579ab80ab375",
+  "png": "6bc08db9b1847220"
+ }
+}

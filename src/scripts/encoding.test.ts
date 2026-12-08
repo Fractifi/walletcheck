@@ -3,8 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   base58check, bech32Decode, segwitDecode, cashaddrDecode, keccak256, eip55,
-  crc16xmodem, base32Decode, hex, base58checkEncode, segwitEncode,
+  crc16xmodem, base32Decode, hex, base58checkEncode, segwitEncode, ripemd160,
 } from "./encoding.ts";
+import { createHash, randomBytes } from "node:crypto";
 
 test("base58check: genesis address decodes, a one-letter typo does not", async () => {
   const body = await base58check("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
@@ -71,4 +72,16 @@ test("encoders round-trip: the legacy and SegWit forms of one key hash", async (
   assert.equal(await base58checkEncode(new Uint8Array([0, ...h])), "1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH");
   assert.equal(segwitEncode("bc", 1, segwitDecode("bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0", "bc")!.program),
     "bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0");
+});
+
+test("ripemd160: the published vectors, and node's own on random inputs of every padding length", () => {
+  const enc = (s: string) => new TextEncoder().encode(s);
+  assert.equal(hex(ripemd160(enc(""))), "9c1185a5c5e9fc54612808977ee8f548b2258d31");
+  assert.equal(hex(ripemd160(enc("abc"))), "8eb208f7e05d987a9b044a8e98c6b087f15a0bfc");
+  assert.equal(hex(ripemd160(enc("message digest"))), "5d0689ef49d2fae572b881b123a85ffa21595f36");
+  assert.equal(hex(ripemd160(enc("1234567890".repeat(8)))), "9b752e45573d4b39f4dbd3323cab82bf63326bfb");
+  for (let n = 0; n < 200; n++) {
+    const m = randomBytes(n);
+    assert.equal(hex(ripemd160(m)), createHash("ripemd160").update(m).digest("hex"), `length ${n}`);
+  }
 });

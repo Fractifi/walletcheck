@@ -9,7 +9,7 @@ The page says it never sees your address and stores nothing. That holds because:
 - **There is no server code.** The site is static files. The visitor's browser asks public block explorers directly, one or two per check (`src/scripts/checks.ts`, every host listed there), and the page names them before the visitor presses Check.
 - **The browser enforces it.** `vercel.json` sends a Content-Security-Policy that allows connections only to those explorers and scripts only from this site. `src/scripts/csp.test.ts` fails if `checks.ts` and the CSP drift apart.
 - **No trackers, no inline scripts.** `scripts/check.mjs` fails the build on any tracker string, third-party script or inline script.
-- **The address never reaches our servers.** The form has no action; requests go out with no cookies and no referrer. Only the opt-in Share with my address puts it in a link, after the `#`, which browsers do not send to the site the link points to (opening X does send it to X). Opening such a link drops the address from the address bar, fills the field, says it came from a link, and waits for Check. A secret in a link never reaches the field.
+- **The address never reaches our servers.** The form has no action; requests go out with no cookies and no referrer. Share on X posts the coin and the result (a card from `src/lib/cards.ts`), never the address. Only the opt-in Share with my address puts it in a link, after the `#`, which browsers do not send to the site the link points to (opening X does send it to X). Opening such a link drops the address from the address bar, fills the field, says it came from a link, and waits for Check. A secret in a link never reaches the field.
 - **Secrets are refused.** Recovery phrases, private keys and extended keys are recognized and never sent anywhere (`src/scripts/detect.ts`).
 
 ## Layout
@@ -24,6 +24,8 @@ The page says it never sees your address and stores nothing. That holds because:
 | `src/lib/coins.ts` | The 50-coin coverage table (CoinMarketCap, read on the date in `RANKED_ON`) |
 | `public/assets/greywick.css`, `greywick.js`, `fonts/` | The Greywick Digital design kit, copied from `Fractifi/greywick-site` |
 | `scripts/og.html` | Source of the share card `public/assets/og.png` |
+| `src/lib/cards.ts` | Result cards: one share page (`/r/<chain>-<result>`) and preview image per coin and result, never an address |
+| `scripts/card.html`, `scripts/cards.mjs` | Source and renderer of `public/assets/cards/*.png` (`node scripts/cards.mjs`, headless Chrome) |
 
 ## Working on it
 

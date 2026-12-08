@@ -27,9 +27,9 @@ export interface Verdict {
 }
 
 const CALM =
-  "The researcher who raised the alarm, Justin Drake (not affiliated with Greywick Digital), says that if you hold less than $10M in assets, no action is currently required. Do not panic, do not rush, and do not fall for scams.";
+  "Justin Drake (not affiliated with Greywick Digital), whose 3 December warning raised the alarm, says that if you hold less than $10M in assets, no action is currently required. Do not panic, do not rush, and do not fall for scams.";
 const BIG =
-  "If you hold more than $10M, or hold coins for other people, plan to move to fresh addresses within weeks (the warning suggests 8 to 12), and from then on use a new address every time you spend, so no key that guards a balance is public.";
+  "If you hold more than $10M, or hold coins for other people, plan to move to fresh addresses within weeks (Drake suggests 8 to 12), and from then on use a new address every time you spend, so no key that guards a balance is public.";
 const SCAM = "Nobody needs your recovery phrase to protect your coins. Any site, message, letter or person asking for it is stealing. Type it only into your own wallet app, and only to restore it.";
 /**
  * The opt-in share that carries the poster's address (after the #, so it never reaches a server).
@@ -40,26 +40,34 @@ export function shareAddrText(v: Verdict): string {
     ? "My address shows its public key by design."
     : v.flag.startsWith("Exposed")
     ? "My address has an exposed public key, like most wallets that have ever sent a payment."
+    : v.flag === "Post-quantum"
+    ? "My account is controlled only by post-quantum keys."
+    : v.flag.startsWith("Key public")
+    ? "My address's public key is on-chain, on a curve the 3 December warning did not name."
     : v.flag === "Not exposed"
       ? "No transaction this page could find has shown my address's public key."
       : "I checked whether my wallet's public key is already on-chain.";
   return `${line} See mine, or check yours:`;
 }
 
-// The default share: one text for every outcome, so a post never says whose key is exposed, or which address.
+// The default share for a result with no card (src/lib/cards.ts): an answer, an open question, a contract.
 export const SHARE_TEXT = "I checked whether my wallet's public key is already on-chain. Free, runs in your browser, never asks for a recovery phrase, and Greywick Digital never sees your address. Check yours:";
 
 const CURVE: Partial<Record<Detected["chain"], string>> = {
   btc: "secp256k1", ltc: "secp256k1", doge: "secp256k1", bch: "secp256k1", zec: "secp256k1",
   evm: "secp256k1", tron: "secp256k1", xrp: "secp256k1", "cro-pos": "secp256k1", "avax-xp": "secp256k1",
-  sol: "Ed25519", xlm: "Ed25519", near: "Ed25519", ton: "Ed25519", ada: "Ed25519", sui: "Ed25519",
+  sol: "Ed25519", xlm: "Ed25519", ton: "Ed25519", ada: "Ed25519", sui: "Ed25519",
   tao: "sr25519", xmr: "Ed25519",
 };
 
-const NOT_NAMED = (curve: string) =>
-  `The December warning named secp256k1 (the curve behind Bitcoin and Ethereum signatures) and the pairing curves BN254 and BLS12-381. ${curve} was not named. Whether a better attack on one elliptic curve carries over to another is not known, because nobody has published the attack.`;
+const PQ_LINE = "ML-DSA-65 (NIST FIPS 204) is a lattice-based signature scheme, not an elliptic curve, so the attack in the 3 December warning does not apply to it.";
+const NEAR_SWITCH =
+  "NEAR already accepts post-quantum ML-DSA-65 keys. If you want to, an account can switch to one without moving its funds: add the new full-access key in a wallet that supports it, then remove the old keys in a later transaction that the new key signs. Never delete the account itself. There is no rush.";
 
-function moveAdvice(d: Detected): string {
+const NOT_NAMED = (curve: string) =>
+  `The 3 December warning named secp256k1 (the curve behind Bitcoin and Ethereum signatures) and the pairing curves BN254 and BLS12-381. ${curve} was not named. Whether a better attack on one elliptic curve carries over to another is not known, because nobody has published the attack.`;
+
+function moveAdvice(d: Detected, xrplKey?: Observation["xrplKey"]): string {
   switch (d.chain) {
     case "btc":
       return "When you next move these coins, send them to a new native SegWit address (bc1q) in your own wallet, not a Taproot one (bc1p), and do not reuse this address. A bc1q address keeps its key hidden until it spends.";
@@ -70,7 +78,13 @@ function moveAdvice(d: Detected): string {
     case "zec":
       return "When you next move these coins, send them to a new address in your own wallet and do not reuse this one.";
     case "xrp":
-      return "An XRP Ledger account can switch to a new signing key (a regular key) and disable the exposed master key. Large holders can do that, or move to a new account that has never sent anything.";
+      // The advice fits the key that is exposed: the master key, the regular key, signers or a delegate.
+      return `An XRP Ledger account can ${
+        xrplKey === "regular" ? "replace its regular key with a new one that has never signed"
+        : xrplKey === "signers" ? "replace the secp256k1 keys in its signer list with keys that have never signed"
+        : xrplKey === "delegate" ? "remove a delegate's permission to sign for it"
+        : "switch to a new signing key (a regular key that has never signed) and disable the exposed master key"
+      }. Large holders can do that, or move to a new account that has never sent anything.`;
     case "avax-xp":
       return "When you next move these coins, send them to a new X- or P-Chain address in your own wallet and do not reuse this one.";
     default:
@@ -95,7 +109,7 @@ export function secretVerdict(kind: Secret): Verdict {
     actions: ["If anyone else could have seen it, move your coins to a new wallet with a new recovery phrase now.", "Then paste one of your receiving addresses here instead.", SCAM],
   };
   if (kind === "hex64")
-    v.body.push("A NEAR implicit account ID looks exactly the same. If that is what you pasted, there is nothing to check: on NEAR, an account's key is public by design.");
+    v.body.push("A NEAR implicit account ID looks exactly the same. If that is what you pasted: the ID is the Ed25519 public key the account started with, so that key is public, on a curve the 3 December warning did not name. The account may have other keys by now, and this page cannot look them up, because it cannot tell such an ID from a private key.");
   return v;
 }
 
@@ -116,7 +130,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
       tone: "info", flag: "Not public", title: "Canton keys are not published to the whole internet.",
       body: [
         "A Canton party ID ends in the fingerprint of its namespace key. The keys themselves are in topology transactions that every member of the synchronizer can read, but no public explorer shows them.",
-        "Most Canton keys are Ed25519 or P-256, which the warning did not name. A node that chose secp256k1 keys is on the curve it did name.",
+        "Most Canton keys are Ed25519 or P-256, which the 3 December warning did not name. A node that chose secp256k1 keys is on the curve it did name.",
       ],
       actions: ["Ask your validator or wallet provider which key type your party uses and how they would rotate it.", CALM],
       source
@@ -129,7 +143,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         ...(d.kind === "unified"
           ? ["A unified address can also carry a transparent receiver. If your wallet shows a transparent address (t1...) for this account, check that one: transparent coins reveal their key when they are spent."]
           : []),
-        "The pool-wide risk is different. Sapling proofs rely on BLS12-381, which the warning called more exposed: a forged proof could create coins that were never deposited. Zcash's turnstile, which tracks the value in each pool, limits what could leave it. Orchard, the newest pool, uses Halo 2 on curves with no pairing.",
+        "The pool-wide risk is different. Sapling proofs rely on BLS12-381, which the 3 December warning called more exposed: a forged proof could create coins that were never deposited. Zcash's turnstile, which tracks the value in each pool, limits what could leave it. Orchard, the newest pool, uses Halo 2 on curves with no pairing.",
       ],
       actions: ["Follow the Zcash Foundation and Electric Coin Company for any advice to move between pools.", CALM],
       source
@@ -141,14 +155,27 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
       actions: [CALM], source,
     };
 
-  // ---- the address is the key, or the key sits in public state
-  if (mode === "by-design" || (d.chain === "hbar" && (obs?.sent === true || (!obs && !!answer)))) {
+  // ---- NEAR: no account has this ID
+  if (obs?.missing) return { tone: "info", flag: "No account", title: "NEAR has no account with this ID.", body: obs.notes, actions: [], source };
+
+  // ---- NEAR: only post-quantum keys can move the account
+  if (d.chain === "near" && obs?.curve === "ML-DSA-65")
+    return {
+      tone: "ok", flag: "Post-quantum", title: "This NEAR account is controlled only by post-quantum keys.",
+      body: [...obs.notes, PQ_LINE, "Tokens it holds inside NEAR Intents follow the keys registered there, which this page does not read."],
+      actions: ["Keep it that way: an Ed25519 or secp256k1 full-access key added later would control the account too.", SCAM],
+      source,
+    };
+
+  // ---- the address is the key, or the key sits in public state (Hedera, NEAR: in account state)
+  const keyState = d.chain === "hbar" || d.chain === "near";
+  if (mode === "by-design" || (keyState && (obs?.sent === true || (!obs && !!answer)))) {
     const taproot = d.kind === "p2tr";
     const mweb = d.kind === "mweb";
     const body = taproot
       ? ["A Taproot address (bc1p or ltc1p) is the public key itself, slightly transformed. It is public from the moment you share it, whether or not you have spent."]
       : mweb
-        ? ["An MWEB address carries its two public keys inside it, and every MWEB output carries one-time keys. They are all secp256k1, the curve the warning named."]
+        ? ["An MWEB address carries its two public keys inside it, and every MWEB output carries one-time keys. They are all secp256k1, the curve the 3 December warning named."]
         : d.chain === "xmr"
           ? ["Every Monero output carries a one-time public key, and your address contains your public spend and view keys. No new address or subaddress changes that.", NOT_NAMED("Ed25519")]
           : d.chain === "hbar"
@@ -157,30 +184,42 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
                 "That is how Hedera works: the key is visible from the day the account is created.",
                 ...(obs
                   ? []
-                  : ["Your answer does not change that. Only an account created by a payment to an EVM address has no key until it first signs. Press Check to see which key this one uses: ECDSA keys are on the curve the warning named, Ed25519 keys are not."]),
+                  : ["Your answer does not change that. Only an account created by a payment to an EVM address has no key until it first signs. Press Check to see which key this one uses: ECDSA keys are on the curve the 3 December warning named, Ed25519 keys are not."]),
               ]
+            : d.chain === "near"
+              ? [
+                  ...(obs?.notes ?? []),
+                  "That is how NEAR works: an account's Ed25519 and secp256k1 keys are in its public state from the day each one is added.",
+                  ...(obs
+                    ? obs.curve === "Ed25519" ? [NOT_NAMED("Ed25519")] : []
+                    : ["Your answer does not change that. Press Check to see which kinds of key this account uses: secp256k1 keys are on the curve the 3 December warning named, Ed25519 keys are not, and ML-DSA-65 keys are post-quantum."]),
+                ]
             : [
-                d.chain === "near"
-                  ? "On NEAR, the keys that control an account are stored in public account state, so they are visible to everyone."
-                  : d.chain === "tao"
+                d.chain === "tao"
                     ? "A standard Bittensor wallet's address is its public key, so it has been public since the wallet was created. Bittensor also offers post-quantum (ML-DSA and Falcon) accounts: see the official btcli guide, and never type your seed into a website."
                     : `On ${name} the address is the public key, so it has been public since the address was created. A new address does not change that.`,
                 NOT_NAMED(d.chain === "tao" ? "sr25519 (Bittensor's default)" : "Ed25519"),
               ];
-    const namedCurve = taproot || mweb || (d.chain === "hbar" && obs?.curve === "secp256k1");
+    const namedCurve = taproot || mweb || (keyState && obs?.curve === "secp256k1");
+    // Hedera and NEAR keys are public, but which curve they use is known only from a lookup that read it.
+    const curveUnknown = keyState && !obs?.curve;
     return {
       // One label per color: a public key on the curve the warning named is exposed, by design.
-      tone: namedCurve ? "bad" : "info", flag: namedCurve ? "Exposed by design" : "Public by design",
+      tone: namedCurve ? "bad" : "info", flag: namedCurve ? "Exposed by design" : curveUnknown ? "Public, curve unknown" : "Public by design",
       title: taproot
         ? "Taproot addresses show their public key."
         : mweb
           ? "MWEB addresses show their public keys."
-          : d.chain === "hbar" && !obs
-            ? "On Hedera, an account's key is usually public from the day it is created."
+          : keyState && !obs
+            ? d.chain === "hbar" ? "On Hedera, an account's key is usually public from the day it is created." : "On NEAR, an account's keys are usually public from the day it is created."
             : `On ${name}, your public key is visible by design.`,
       body,
       actions: taproot || mweb
         ? [CALM, BIG, `To hide the key, move the coins to a new native SegWit address (${d.chain === "ltc" ? "ltc1q" : "bc1q"}) in your own wallet when you next transact.`]
+        : d.chain === "near"
+          ? namedCurve
+            ? [CALM, "If you hold more than $10M, or hold coins for other people, plan to replace this secp256k1 key within weeks (Drake suggests 8 to 12). A NEAR account can add a new full-access key and then delete the old one, without moving its funds. NEAR also accepts post-quantum ML-DSA-65 keys where your wallet supports them.", SCAM]
+            : [CALM, NEAR_SWITCH]
         : [`Watch ${name}'s official channels. If a key upgrade is needed, your wallet will tell you how to move.`, CALM],
       source,
     };
@@ -237,7 +276,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
             : "Check the account that runs it: a vault's page on Hyperliquid names its leader."],
           next: obs.next, source,
         }
-      : { tone: "info", flag: "No key", title: "Nobody holds a key for this address.", body: obs.notes, actions: [], source };
+      : { tone: "info", flag: "No key", title: d.chain === "near" ? "Nobody holds a full-access key for this account." : "Nobody holds a key for this address.", body: obs.notes, actions: [], source };
 
   // ---- an answer about a Hyperliquid API wallet: it holds nothing, and its orders are not its own transactions
   if (answer && asked?.apiWallet) {
@@ -250,7 +289,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         body: [
           "Every order it placed carries its signature, and anyone can work out the public key from one.",
           "It holds no funds, but it can trade for the main account until it is revoked.",
-          "This is the curve the December warning is about.",
+          "This is the curve the 3 December warning is about.",
         ],
         actions: [CALM, "If you no longer use it, revoke it in Hyperliquid's API settings, and create a new API wallet when you need one.", main, SCAM],
         next: asked.next, source: settled,
@@ -285,25 +324,29 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
       flag: obs.contract.owners.length ? "Smart wallet" : "Contract",
       title: obs.contract.owners.length
         ? "This is a smart contract wallet. Its owners' keys are what matter."
-        : "This is a smart contract. It has no key of its own.",
+        : d.chain === "near" ? "This NEAR account is run by its contract code." : "This is a smart contract. It has no key of its own.",
       body: obs.notes,
-      actions: obs.contract.owners.length ? [] : ["If it holds your coins, check the address of each key that can move them: an owner, signer or admin."],
+      actions: obs.contract.owners.length
+        ? []
+        : d.chain === "near"
+          ? ["If this is your wallet, ask its provider which keys its contract accepts. A wallet contract may keep its key in its own state, where anyone can read it."]
+          : ["If it holds your coins, check the address of each key that can move them: an owner, signer or admin."],
       next: obs.contract.owners, source,
     };
 
   const sent = obs ? obs.sent : answer === "yes" ? true : answer === "no" ? false : null;
   const notes = obs?.notes ?? [];
   const curveLine = named
-    ? "This is the curve the December warning is about. Most wallets that have ever sent a payment look like this, so you are in large company."
-    : curve ? NOT_NAMED(curve) : "";
+    ? "This is the curve the 3 December warning is about. Most wallets that have ever sent a payment look like this, so you are in large company."
+    : curve && curve !== "unknown" ? NOT_NAMED(curve) : "";
   const utxo = ["btc", "ltc", "doge", "bch", "zec"].includes(d.chain);
 
   if (sent === true) {
     const emptyNow = obs?.holds === false;
     return {
-      // Red only for the curve Drake named, as on the by-design cards.
+      // One label per color, as on the by-design cards: "Exposed" (red) only for the curve the warning named.
       tone: named ? "bad" : "info",
-      flag: emptyNow ? "Exposed, empty" : "Exposed",
+      flag: `${named ? "Exposed" : curve === "unknown" ? "Public, curve unknown" : "Key public"}${emptyNow ? ", empty" : ""}`,
       title: !obs
         ? "From your answer: this address has revealed its public key."
         : emptyNow ? "This address revealed its key, but it holds nothing now." : "This address has revealed its public key.",
@@ -318,7 +361,9 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
       actions: emptyNow
         ? ["Do not send coins to this address again. Use a new receiving address from your wallet.", "Check the addresses that do hold your coins: your wallet's coin or address list shows them.", CALM]
         : named
-          ? [CALM, BIG, moveAdvice(d), SCAM]
+          ? [CALM, BIG, moveAdvice(d, obs?.xrplKey), SCAM]
+          : curve === "unknown"
+          ? [CALM, "In your wallet, check which kind of key signs for this account. An Ed25519 key is on a curve the 3 December warning did not name; a secp256k1 key is on the curve it named.", SCAM]
           : [`Watch ${name}'s official channels. If a key upgrade is needed, your wallet will tell you how to move.`, CALM, SCAM],
       next: obs?.next,
       source,
@@ -335,16 +380,20 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         : early
         ? obs?.unused ? "No history found for this address." : "No spend found for this address."
         : obs?.unused
-          ? "This address has never been used, so its key is not on-chain."
-          : d.chain === "evm" ? "No sent transaction found on the chains we checked." : "No public key on-chain for this address.",
+          ? d.chain === "near" ? "No account exists at this address now." : d.chain === "xrp" ? "This address has never been used as an account." : "This address has never been used, so its key is not on-chain."
+          : d.chain === "evm" ? "No sent transaction found on the chains we checked." : d.chain === "xrp" ? "No signature by this address found." : "No public key on-chain for this address.",
       body: [
         ...(d.chain === "evm"
           ? []
+          : d.chain === "near"
+          ? obs?.unused ? ["A 0u address is a hash of the account's starting keys, so it shows none of them."] : []
           : [obs?.unused
               ? "Nothing has been sent to or from it yet."
               : early
                 ? "It has received but never sent, so no spend from this address has shown its key."
-                : "It has received but never sent, so the chain only shows a hash of its public key."]),
+                : d.chain === "xrp"
+                  ? "It has received, and no signature by its key was found in its history."
+                  : "It has received but never sent, so the chain only shows a hash of its public key."]),
         ...notes,
         // Pay-to-public-key outputs show the key itself and never appear in an address lookup.
         ...(early
@@ -360,7 +409,9 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         "A key can still leak off-chain: by signing a message or permit with it, by sharing an extended public key (xpub) with an app, or by using the same key on another chain.",
       ],
       actions: [
-        utxo
+        d.chain === "near"
+          ? "Its keys become public when the account is set up, by you or by an app that funds it."
+          : utxo
           ? "Keep it that way: nothing to do now. When you do spend from it, spend its whole balance in one transaction, so any change goes to a new address and nothing stays behind at a revealed key."
           : "Its key stays hidden until it sends or signs something. An address that only ever receives keeps it that way.",
         "If your wallet spreads coins over many addresses, check each one that holds coins.",
@@ -369,6 +420,14 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
       source,
     };
   }
+
+  if (keyState && obs)
+    return {
+      tone: "info", flag: "Not sure yet",
+      title: obs.retry ? "We could not finish the lookup." : "Public data cannot settle this one.",
+      body: [...notes, obs.retry ? "Nothing was stored. Try again in a minute." : `Open the account in a ${name} explorer to see which keys can move its funds.`],
+      actions: [CALM], source,
+    };
 
   return {
     tone: "info",

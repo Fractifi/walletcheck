@@ -12,6 +12,8 @@ export type ChainId =
   | "btc" | "ltc" | "doge" | "bch" | "zec" | "evm" | "tron" | "xrp" | "sol" | "xlm"
   | "near" | "sui" | "ton" | "ada" | "hbar" | "tao" | "xmr" | "canton" | "avax-xp" | "cro-pos";
 
+const NO_CHECKSUM = "This address type has no checksum, so it cannot catch a typo. Check it against your wallet.";
+
 export interface Detected {
   chain: ChainId;
   /** Address type id, used by the verdict: p2pkh, p2wpkh, p2tr, account, ... */
@@ -172,8 +174,14 @@ export async function detect(raw: string): Promise<Detection> {
   }
   if (/^0\.0\.\d+(-[a-z]{5})?$/.test(s))
     return { ok: true, found: { chain: "hbar", kind: "account", address: s.replace(/-[a-z]{5}$/, ""), label: "Hedera account (0.0.x)" } };
-  if (/^[a-z0-9_-]+(\.[a-z0-9_-]+)*\.(near|tg)$/.test(s))
+  // NEAR account IDs are 2 to 64 characters; a - or _ only joins two letters or digits (nearcore AccountId).
+  if (s.length <= 64 && /^(?:(?:[a-z\d]+[-_])*[a-z\d]+\.)+(?:near|tg)$/.test(s))
     return { ok: true, found: { chain: "near", kind: "named", address: s, label: "NEAR named account" } };
+  // NEAR deterministic (NEP-616) and universal (NEP-655) account IDs: hashes, with no checksum.
+  if (/^0s[0-9a-f]{40}$/.test(s))
+    return { ok: true, found: { chain: "near", kind: "deterministic", address: s, label: "NEAR deterministic account (0s)", note: NO_CHECKSUM } };
+  if (/^0u[0-9a-hjkmnp-tv-z]{51}[0g]$/.test(s))
+    return { ok: true, found: { chain: "near", kind: "universal", address: s, label: "NEAR universal account (0u)", note: NO_CHECKSUM } };
   if (/^[A-Za-z0-9_-]+::1220[0-9a-f]{64}$/.test(s))
     return { ok: true, found: { chain: "canton", kind: "party", address: s, label: "Canton Network party ID" } };
   if (/^(0|-1):[0-9a-fA-F]{64}$/.test(s))
@@ -248,6 +256,9 @@ async function secretIn(s: string): Promise<Secret | null> {
   const near = /^(ed25519|secp256k1):([1-9A-HJ-NP-Za-km-z]+)$/.exec(s);
   const nearLen = near ? (base58Decode(near[2])?.length ?? 0) : 0;
   if (near && (near[1] === "ed25519" ? nearLen >= 64 : nearLen === 32 || nearLen === 96)) return "private-key";
+  // ML-DSA-65 on NEAR: a 32-byte seed or a 4032-byte expanded secret key. The public key is 1952 bytes.
+  const pq = /^ml-dsa-65:([1-9A-HJ-NP-Za-km-z]{32,5600})$/.exec(s);
+  if (pq && [32, 4032].includes(base58Decode(pq[1])?.length ?? 0)) return "private-key";
   // Wallet exports: Sui (suiprivkey1...), Avalanche X/P (PrivateKey-...), Cardano bech32 secret keys (..._sk1, ..._xsk1).
   if (/^suiprivkey1[02-9ac-hj-np-z]{20,}$/i.test(s) || /^PrivateKey-[1-9A-HJ-NP-Za-km-z]{20,}$/.test(s)) return "private-key";
   if (/^[a-z0-9_]+_x?sk1[02-9ac-hj-np-z]{20,}$/.test(s)) return "private-key";

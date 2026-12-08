@@ -1,0 +1,259 @@
+---
+import Layout from '../layouts/Layout.astro';
+import type { Card } from '../lib/cards';
+
+// The whole page. src/pages/index.astro renders it bare; src/pages/r/[card].astro renders it under
+// a result card's preview image, for posts that share a result.
+const { card } = Astro.props as { card?: Card };
+import { COINS, RANKED_ON } from '../lib/coins';
+import { EVM_CHAIN_NAMES } from '../scripts/checks';
+
+// The wallet check. A visitor pastes a public address; their own browser asks a public block
+// explorer whether the key behind it has been revealed. Nothing reaches our servers, so there
+// is nothing to store. Built on 7 December 2026 after Justin Drake's posts of 3 and 6 December.
+// Every outside request is in src/scripts/checks.ts; vercel.json's CSP names the same hosts and
+// nothing else (src/scripts/csp.test.ts keeps them in step). Quotes below were read from the X
+// API and the sources linked, 7 December 2026.
+
+const title = 'Wallet check: is your public key already on-chain? | Greywick Digital';
+const description = 'Paste a public address from any of the 50 largest coins and see if its public key is already on-chain. Runs in your browser. We never see your address.';
+// The card's text. scripts/check.mjs fails if it stops carrying the h1 below.
+const ogAlt = 'Is your public key already on-chain? A free address check by Greywick Digital for the 50 largest coins. It runs in your browser and stores nothing.';
+// The result card's offer and the hero's timeline link. Plain links: nothing about the check goes with them.
+const BOOKING_URL = 'https://cal.com/greywick.digital/30min';
+const SERVICE_URL = 'https://greywick.digital/post-quantum';
+const PQ_URL = SERVICE_URL;
+const REPO = 'https://github.com/Fractifi/walletcheck';
+const shareUrl = 'https://pubkeycheck.greywick.digital';
+const DRAKE_1 = 'https://x.com/drakefjustin/status/2128545577956782355';
+const EF_BLOG = 'https://blog.ethereum.org/2026/12/06/bn254-security-warning';
+const LABS = 'https://www.anthropic.com/news/joint-statement-cryptography';
+const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exposed-supply/';
+---
+
+
+<Layout title={title} description={description} ogAlt={ogAlt} card={card}>
+<main class="as-main" id="main">
+
+  <section class="page kc-top">
+    <div class="dots dots--hero" aria-hidden="true"><div class="dots-i"></div></div>
+    <div class="page-col">
+      <div class="page-head page-head--wide">
+        <p class="tag">Wallet check</p>
+        <h1 class="h1">Is your public key already on-chain?</h1>
+        <p class="kc-why">Some leading researchers now think the math behind Bitcoin and Ethereum keys is weaker than believed. An attack needs the public key, which most addresses reveal the first time they send and some show from the start. No attack has been shown in public. <a class="link-u" href={PQ_URL} target="_blank" rel="noopener">Read the timeline</a></p>
+        <p class="lede">Paste an address from any of the 50 largest coins to see whether its key is public and what to do. <span class="kc-lede-2">It is free, it runs in your browser, and we never see your address.</span></p>
+      </div>
+
+      <form class="form-card kc" id="kc-form" novalidate autocomplete="off" data-share-url={shareUrl}>
+        <div class="field" id="kc-field">
+          <label class="lbl" for="kc-input">Public address</label>
+          <input class="input mono" id="kc-input" aria-describedby="kc-err kc-link-note kc-hint kc-who" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="bc1q..., 0x..., T..., r..., or any address you receive coins at" />
+          <p class="err" id="kc-err" role="alert"></p>
+          <p class="hint" id="kc-link-note" role="status" hidden></p>
+          <p class="hint" id="kc-hint">Only paste an address you receive coins at. No honest site asks for your recovery phrase or private key, and this one never will.</p>
+        </div>
+        <div class="kc-detect" id="kc-detect" hidden>
+          <p class="kc-line"><span class="micro">Recognized as</span> <span id="kc-label"></span></p>
+          <p class="kc-line kc-note" id="kc-note" hidden></p>
+          <div class="kc-alt" id="kc-alt" hidden></div>
+          <p class="kc-line kc-who" id="kc-who"></p>
+        </div>
+        <div class="btns">
+          <button class="btn btn-primary" type="submit" id="kc-go">Check address</button>
+          <button class="btn btn-secondary" type="button" id="kc-manual-open" aria-expanded="false" aria-controls="kc-manual">Answer one question instead</button>
+        </div>
+
+        <div class="kc-result" id="kc-result" hidden tabindex="-1">
+          <div class="kc-res-head">
+            <p class="micro mono" id="kc-res-addr"></p>
+            <span class="flag" id="kc-flag"></span>
+          </div>
+          <h2 class="h4" id="kc-title"></h2>
+          <div class="kc-body" id="kc-body"></div>
+          <h3 class="h6" id="kc-do-h">What to do</h3>
+          <ul class="bullets kc-do" id="kc-do"></ul>
+          <div class="kc-next" id="kc-next" hidden></div>
+          <p class="kc-src micro" id="kc-src"></p>
+          <div class="kc-cta" id="kc-cta">
+            <h3 class="h6 kc-cta-h">Responsible for large or shared holdings?</h3>
+            <p>Greywick Digital helps exchanges, funds and treasury teams plan their move to post-quantum signatures. The first 30-minute evaluation is free.</p>
+            <div class="kc-cta-btns">
+              <a class="btn btn-primary" href={BOOKING_URL} target="_blank" rel="noopener noreferrer">Book a free security evaluation</a>
+              <a class="btn btn-secondary" href={SERVICE_URL} target="_blank" rel="noopener">Our post-quantum migration service</a>
+            </div>
+          </div>
+          <div class="kc-share">
+            <a class="btn btn-secondary" id="kc-share-x" href="#" target="_blank" rel="noopener noreferrer">Share on X</a>
+            <button class="btn btn-secondary" type="button" id="kc-copy">Copy link</button>
+            <button class="btn btn-secondary" type="button" id="kc-share-addr" aria-expanded="false" aria-controls="kc-share-addr-panel">Share with my address</button>
+            <button class="btn-link" type="button" id="kc-clear">Check another address</button>
+          </div>
+          <div class="kc-share-addr" id="kc-share-addr-panel" hidden>
+            <p id="kc-share-addr-warn" tabindex="-1">Opening X sends your address to X, even if you do not post, and posting makes it public. Anyone can then link it to you, and scammers look for people with exposed keys. Our servers still never see it: in the link it sits after the #, which browsers do not send to this site.</p>
+            <a class="btn btn-secondary" id="kc-share-addr-x" href="#" target="_blank" rel="noopener noreferrer" aria-describedby="kc-share-addr-warn">Post on X with my address</a>
+          </div>
+        </div>
+
+        <p class="kc-sr" id="kc-status" role="status"></p>
+
+        <fieldset class="choices kc-manual" id="kc-manual" hidden>
+          <legend>Without asking any explorer: has this address ever sent coins or signed a transaction?</legend>
+          <label class="choice"><input type="radio" name="kc-sent" value="yes" /> Yes</label>
+          <label class="choice"><input type="radio" name="kc-sent" value="no" /> No</label>
+          <label class="choice"><input type="radio" name="kc-sent" value="unsure" /> I am not sure</label>
+        </fieldset>
+      </form>
+      <!-- No action, no method: a checked address never becomes part of a URL. Only the opt-in
+           share puts one in a link, after the #, so it never reaches our server logs or a referrer. -->
+    </div>
+  </section>
+
+  <div class="divider" aria-hidden="true"><div class="endline"><span><i></i></span><span><i></i></span></div></div>
+
+  <section class="sec" id="why" data-accent="gold">
+    <div class="wrap">
+      <div class="head head--wide">
+        <p class="tag" data-rv>Why this matters now</p>
+        <div class="head-txt" data-rv>
+          <h2 class="h2">An attack on a key starts from the public key.</h2>
+        </div>
+      </div>
+      <div class="kc-prose" data-rv>
+        <p>On 3 December 2026, Ethereum researcher Justin Drake <a class="link-u" href={DRAKE_1} target="_blank" rel="noopener noreferrer">wrote</a> that an improved classical attack had been found on elliptic curve discrete log, the math behind Bitcoin and Ethereum signatures. He named secp256k1, the curve both use, and said the pairing curves BN254 and BLS12-381 are even more exposed. For holdings under $10M he said no action is currently required. He is not affiliated with Greywick Digital and has not reviewed this page.</p>
+        <p>Most addresses hide their public key behind a hash until they first send coins. Some show it from the start. An attacker can only start from a key that is public, so that is the line this page checks. About 6 million bitcoin, 30% of supply, already sat in outputs with a visible key in May 2026, by <a class="link-u" href={GLASSNODE} target="_blank" rel="noopener noreferrer">Glassnode's count</a>.</p>
+        <p>Nothing has been shown in public. The attack is unpublished, and Drake calls his estimate of its cost a speculative best guess. On 5 December, <a class="link-u" href={LABS} target="_blank" rel="noopener noreferrer">Anthropic and OpenAI said</a> their researchers had found weaknesses in some of the cryptography that protects the internet, that these are not an immediate threat to the public, and that they are not publishing their methods. They named no curve.</p>
+        <p>For people holding coins for others, or holding a lot, Drake's advice is different: stop exposing keys, use a fresh address for every spend, and move within weeks. He suggests 8 to 12.</p>
+        <p>The full timeline, from the US agencies' call on 2 December to the <a class="link-u" href={EF_BLOG} target="_blank" rel="noopener noreferrer">Ethereum Foundation's warning on 6 December</a>, is on <a class="link-u" href={PQ_URL} target="_blank" rel="noopener">our post-quantum migration page</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="pools" data-accent="orange">
+    <div class="wrap">
+      <div class="head head--wide">
+        <p class="tag" data-rv>Privacy pools</p>
+        <div class="head-txt" data-rv>
+          <h2 class="h2">Used Tornado Cash? Plan a calm withdrawal.</h2>
+        </div>
+      </div>
+      <div class="kc-prose" data-rv>
+        <p>On 6 December the Ethereum Foundation <a class="link-u" href={EF_BLOG} target="_blank" rel="noopener noreferrer">warned</a> that the BN254 curve should be treated as insecure. Tornado Cash verifies its proofs on that curve and its classic pools cannot be upgraded, so a forged proof could drain a pool. Ethereum itself, and ETH or tokens in normal accounts, do not depend on BN254.</p>
+        <blockquote>
+          <p>&ldquo;Tornado Cash users are recommended to calmly withdraw their funds in the coming weeks ... Do not panic and do not rush: withdrawal is one transaction per deposit ... Never share your note ... Expect fake sites and fake recovery services.&rdquo;</p>
+          <cite>Ethereum Foundation, 6 December 2026</cite>
+        </blockquote>
+        <ul class="bullets kc-list">
+          <li>Withdraw to a wallet you control, with a fresh address for each withdrawal, as <a class="link-u" href={EF_BLOG} target="_blank" rel="noopener noreferrer">the Foundation advises</a>.</li>
+          <li>Find the Tornado Cash interface through several current project channels yourself. We link to none, because fake ones are circulating.</li>
+          <li>RAILGUN and Privacy Pools also use BN254 and have said there is no rush. Follow their own announcements.</li>
+          <li>This page cannot see what you hold in a pool: your note, not your address, controls a deposit.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="coverage" data-accent="cyan">
+    <div class="wrap">
+      <div class="head head--wide">
+        <p class="tag" data-rv>What we check</p>
+        <div class="head-txt" data-rv>
+          <h2 class="h2">The 50 largest coins, one by one.</h2>
+          <p class="lede">Ranked by market capitalization on CoinMarketCap, {RANKED_ON}. A token lives on another chain, so check the address that holds it. The EVM check covers {EVM_CHAIN_NAMES.join(', ')}.</p>
+        </div>
+      </div>
+      <div class="tbl-wrap" data-rv>
+        <table class="tbl tbl--wide tbl--sticky">
+          <thead><tr><th scope="col">Coin</th><th scope="col">Rank</th><th scope="col">Key</th><th scope="col">What the check does</th></tr></thead>
+          <tbody>
+            {COINS.map((c) => (
+              <tr><th scope="row">{c.name} <span class="na">{c.ticker}</span></th><td>{c.rank}</td><td>{c.curve}</td><td>{c.check}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="privacy" data-accent="green">
+    <div class="wrap">
+      <div class="head head--wide">
+        <p class="tag" data-rv>Your privacy</p>
+        <div class="head-txt" data-rv>
+          <h2 class="h2">We never see the address you check.</h2>
+        </div>
+      </div>
+      <div class="kc-prose" data-rv>
+        <ul class="bullets kc-list">
+          <li>The check runs in your browser. Your address is never sent to our servers and never saved by us. Share on X posts which coin you checked and what the check found (or a general line), never the address. A rare result can still narrow down which address it is. The address goes into a link only if you choose Share with my address and then open X, which sends it to X. In that link it sits after the #, so our servers still never see it, though a browser that opens the link keeps it in its history. Like any website, our host logs your IP address when this page loads.</li>
+          <li>To look an address up, your browser asks public block explorers directly: one or two services, which the page names before you press the button. They see your IP address and the address, as they would if you visited them yourself. Use a VPN or Tor if that matters to you.</li>
+          <li>This page loads no analytics, no advertising pixel and no tracker, and sets no cookies. Its Content-Security-Policy header lets your browser connect only to the explorers it names. You can read that header in your browser's developer tools.</li>
+          <li>Rather not ask any explorer? For most coins, use <em>Answer one question instead</em>. The answer is worked out on this page. NEAR and Hedera keys can only be read with a lookup.</li>
+          <li>The <a href={REPO} rel="noopener">source code is public on GitHub</a>, so anyone can check what this page does with an address.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="safe" data-accent="pink">
+    <div class="wrap">
+      <div class="head head--wide">
+        <p class="tag" data-rv>Stay safe</p>
+        <div class="head-txt" data-rv>
+          <h2 class="h2">Scammers move faster than attackers.</h2>
+        </div>
+      </div>
+      <div class="kc-prose" data-rv>
+        <ul class="bullets kc-list">
+          <li>No real check, migration or support desk asks for your recovery phrase, private key or Tornado Cash note, or for you to connect and sign with your wallet. This page asks for none of them. Enter a Tornado Cash note only into an interface you trust, to withdraw, and nowhere else.</li>
+          <li>Letters about a &ldquo;quantum security update&rdquo; that send you to a QR code or ask for your recovery phrase are scams. Ledger has warned about exactly these.</li>
+          <li>Ignore links in direct messages, replies and search ads. Type the address of any service yourself.</li>
+          <li>Coins on an exchange are under the exchange's keys. There is nothing for you to check by address: follow the exchange's own announcements.</li>
+          <li>If something has already gone wrong, SEAL 911, a volunteer security emergency team, is reached only through <a class="link-u" href="https://t.me/seal_911_bot" target="_blank" rel="noopener noreferrer">t.me/seal_911_bot</a>.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="faq" data-accent="violet">
+    <div class="wrap">
+      <div class="head head--wide">
+        <p class="tag" data-rv>Questions</p>
+        <div class="head-txt" data-rv><h2 class="h2">Before you move anything.</h2></div>
+      </div>
+      <div class="acc" data-rv>
+        <details name="faq" open>
+          <summary><h3 class="h6">Does an exposed key mean my coins are at risk today?</h3></summary>
+          <p>Not on what is public. No attack has been published, and Drake calls his own numbers speculative: one scenario he floated would cut secp256k1 to about 85 bits of security, and a worse one is possible. His conclusion is that cracking a key has gone from physically impossible to very expensive, so the largest holdings are the likely targets. For holdings under $10M, his advice is that no action is currently required.</p>
+        </details>
+        <details name="faq">
+          <summary><h3 class="h6">Why does sending coins reveal the key?</h3></summary>
+          <p>To spend, you sign. A Bitcoin spend puts the public key next to the signature, and on Ethereum anyone can work the key out from the signature. Receiving at a hashed address (1..., 3..., bc1q, 0x) never reveals it. Taproot and some other formats show the key from the start.</p>
+        </details>
+        <details name="faq">
+          <summary><h3 class="h6">My wallet uses many addresses. Which do I check?</h3></summary>
+          <p>Every address that holds coins. Bitcoin wallets send change to a new address each time, so your coins are often not at the address on your receive screen. Your wallet's coin or address list shows where they are.</p>
+        </details>
+        <details name="faq">
+          <summary><h3 class="h6">I have bitcoin from 2009 or 2010 that never moved.</h3></summary>
+          <p>Early mining rewards often sit in pay-to-public-key outputs, which carry the public key itself and have no address. An address lookup cannot see them. If that is you, treat those coins as exposed, and talk to someone you trust before moving a large amount.</p>
+        </details>
+        <details name="faq">
+          <summary><h3 class="h6">Should I move my coins now?</h3></summary>
+          <p>Under $10M, Drake says no action is currently required. Above that, plan the move rather than rush it: send a small test first, use addresses from your own wallet, and never give your keys or recovery phrase to anyone who offers to move coins for you. A hurried move to a wrong address is a bigger risk than waiting a few weeks.</p>
+        </details>
+        <details name="faq">
+          <summary><h3 class="h6">Who made this?</h3></summary>
+          <p>Greywick Digital builds tokenization engines on Canton Network. We made this check because people deserve a calm answer to whether they are affected, from a tool built to need as little trust as possible: it stores nothing, sends your address only to the explorers it names, and runs in your browser, from <a href={REPO} rel="noopener">source code anyone can read</a>.</p>
+        </details>
+      </div>
+      <p class="tbl-note">Information only, not financial or legal advice. Quotes of Justin Drake and the Ethereum Foundation come from their own posts, linked where this page first cites them. Neither is affiliated with Greywick Digital or has reviewed this page. The check cannot see keys revealed off-chain: in signed messages, through an extended public key shared with an app, or on chains it does not check.</p>
+    </div>
+  </section>
+
+</main>
+</Layout>
+
+<script>
+  import "../scripts/main.ts";
+</script>

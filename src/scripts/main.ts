@@ -2,11 +2,16 @@
 // explorer answers are data, never markup.
 import { detect, type Detected, type ChainId } from "./detect.ts";
 import { lookup, providersFor, modeFor, CHAIN_NAMES, type Observation } from "./checks.ts";
+import { cardFor, CARD_CHAINS, PLAIN, type Card } from "../lib/cards.ts";
 import { verdictFor, secretVerdict, shareAddrText, SHARE_TEXT, STAKE_QUESTION, type Verdict, type Answer } from "./verdict.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
-const HEX64 = /^(0x)?[0-9a-f]{64}$/i;
-const LINK_IGNORED = "The link you opened did not hold an address, so the page ignored it. Nothing was sent.";
+const LINK_IGNORED = "The page ignored the link you opened: it holds no address this page opens from a link. Nothing was sent.";
+// What a share link may carry, and so what a link may open: a kind a share produces, and no NEAR name
+// that spells a sentence ("send.your.seed.to.support.near"); real names are a few words.
+const linkable = (d: Detected) =>
+  CARD_CHAINS.has(d.chain) &&
+  !(d.kind === "named" && (d.address.length > 32 || d.address.replace(/\.(near|tg)$/, "").split(/[-_.]/).length > 3));
 const LINK_NOTE = "This address came from the link you opened, so it is probably someone else's. To check your own, clear the field and paste it.";
 
 const CHECKSUM = "This looks like an address with a typo: its checksum does not match. Copy it again from your wallet.";
@@ -53,8 +58,15 @@ function init() {
   // The address the visitor gave, as they gave it; null while the field holds a shared link's.
   // Only the card for this address may be shared (an owner's card shows a different one).
   let entered: string | null = "";
-  // The address a shared link brought in: it stays someone else's until the field holds another.
-  let linkAddr = "";
+  // Every address a shared link brought in, or that a link's card led to (an owner, a main account):
+  // someone else's, whatever the field goes through, until "Check another address". Lower case.
+  const foreign = new Set<string>();
+  const linkNote = $("kc-link-note");
+  const noteLink = (msg: string) => {
+    if (!linkNote) return;
+    linkNote.textContent = msg;
+    linkNote.hidden = !msg;
+  };
   const ownForm = (raw: string, address: string) => (raw.trim().toLowerCase() === address.toLowerCase() ? raw.trim() : address);
   const shareAddr = $<HTMLButtonElement>("kc-share-addr");
   const shareAddrPanel = $("kc-share-addr-panel");
@@ -90,6 +102,9 @@ function init() {
 
   const describe = (d: Detected) => {
     disclose(d);
+    // No answer settles which curve a NEAR or Hedera account's keys use: offer no question there.
+    manualOpen.hidden = d.chain === "near" || d.chain === "hbar";
+    if (manualOpen.hidden) resetQuestion();
     // The question a visitor may open by hand must fit the address.
     if (d.kind === "stake") legend.textContent = STAKE_QUESTION;
     note.hidden = !d.note;
@@ -133,8 +148,10 @@ function init() {
     ownerCheck = false;
     asked = null;
     entered = "";
+    noteLink("");
     idle();
     if (status) status.textContent = "";
+    manualOpen.hidden = false;
     const d = await detect(input.value);
     if (my !== seq) return;
     showError("");
@@ -142,8 +159,7 @@ function init() {
     who.textContent = "";
     if (d.ok) {
       current = d.found;
-      if (d.found.address !== linkAddr) linkAddr = "";
-      entered = linkAddr ? null : ownForm(input.value, d.found.address);
+      entered = foreign.has(d.found.address.toLowerCase()) ? null : ownForm(input.value, d.found.address);
       describe(d.found);
     } else if ("secret" in d) {
       input.value = "";
@@ -190,7 +206,7 @@ function init() {
       }
       const end = tail(target.address);
       shown = target.address;
-      render(v, end ? `${CHAIN_NAMES[target.chain]}, address ending ${end}` : `${CHAIN_NAMES[target.chain]} account`, !answer);
+      render(v, end ? `${CHAIN_NAMES[target.chain]}, address ending ${end}` : `${CHAIN_NAMES[target.chain]} account`, !answer, target.chain);
       if (v.ask && !answer) {
         legend.textContent = v.question ?? defaultQuestion;
         manual.hidden = false;
@@ -238,7 +254,9 @@ function init() {
     if (copy) copy.textContent = "Copy link";
     shown = "";
     entered = "";
-    linkAddr = "";
+    foreign.clear();
+    noteLink("");
+    manualOpen.hidden = false;
     input.focus();
   });
 
@@ -263,16 +281,22 @@ function init() {
     // The skip link's #main and any other in-page anchor are not addresses.
     if (!raw || document.getElementById(raw)) return;
     history.replaceState(null, "", location.pathname + location.search);
-    // Only an address, and nothing but the address, enters the field: a secret, or text riding
-    // after one ("?Import this phrase..."), is dropped unseen, with no card a stranger could use.
+    // Only an address, and nothing but the address, of a kind a share link can carry, enters the
+    // field: a secret, text riding after an address ("?Import this phrase..."), or a free-form ID
+    // no share produces (a Canton party hint, a 0x + 64 hex Sui address) is dropped unseen. The
+    // note is not an error: the field may hold the visitor's own address.
     const d = raw.length <= 1100 ? await detect(raw) : null;
-    if (!d?.ok || raw.toLowerCase() !== d.found.address.toLowerCase()) {
-      showError(LINK_IGNORED);
+    if (!d?.ok || !linkable(d.found) || raw.toLowerCase() !== d.found.address.toLowerCase()) {
+      noteLink(LINK_IGNORED);
+      $("kc-go")?.scrollIntoView({ block: "nearest" });
       return;
     }
-    linkAddr = d.found.address;
+    noteLink("");
+    foreign.add(d.found.address.toLowerCase());
     input.value = raw;
     await onInput(true);
+    // On a small phone the link's note and the Check button sit below the first screen.
+    $("kc-go")?.scrollIntoView({ block: "nearest" });
   };
   window.addEventListener("hashchange", () => void openShared());
   void openShared();
@@ -287,7 +311,7 @@ function init() {
     }
   });
 
-  function render(v: Verdict, address: string, focus: boolean) {
+  function render(v: Verdict, address: string, focus: boolean, chain?: Detected["chain"]) {
     // A screenshot of the card must not identify the address: only the chain and the last 4 characters.
     $("kc-res-addr")!.textContent = address || "Nothing was checked";
     const flag = $("kc-flag")!;
@@ -302,7 +326,7 @@ function init() {
     $("kc-do-h")!.hidden = !v.actions.length;
     $("kc-src")!.textContent = v.source ?? "";
     // The offer sits under a real result: not under a refused secret, and not between a card and its question.
-    $("kc-cta")!.hidden = !address || !!v.ask;
+    $("kc-cta")!.hidden = !address || !!v.ask || v.flag === "No account";
     const next = $("kc-next")!;
     const toCheck = v.next ?? (ownerCheck ? owners : []);
     next.replaceChildren(
@@ -318,6 +342,7 @@ function init() {
         b.setAttribute("aria-label", `${b.textContent}, address ending ${owner.slice(-4)}`);
         b.title = `Address ending ${owner.slice(-4)}`;
         b.addEventListener("click", () => {
+          if (entered === null) foreign.add(owner.toLowerCase());
           input.value = owner;
           current = null;
           chosen = null;
@@ -331,20 +356,25 @@ function init() {
       }),
     );
     next.hidden = !toCheck.length;
-    // One text for every outcome: a post says nothing about the poster's key or address.
-    $<HTMLAnchorElement>("kc-share-x")!.href = `https://x.com/intent/post?text=${encodeURIComponent(SHARE_TEXT)}&url=${encodeURIComponent(shareUrl)}`;
-    // Opt-in only, the address after the #, never in the path. Only for the visitor's own address
-    // on a card that says something plain; never for a shape a private key shares (0x + 64 hex);
-    // never for a chain picked under "Also valid on", which the link cannot carry.
+    // The visitor's own address, as they gave it: not a link's, an owner's or a main account's.
     const own = entered && shown.toLowerCase() === entered.toLowerCase() ? entered : "";
-    // `focus` is false only for an answered card: it rests on the visitor's word, so no share.
-    const plain = focus && /^(Exposed|Not exposed|Public by design)/.test(v.flag);
-    const withAddr = address && own && plain && !HEX64.test(own) && (!chosen || chosen === current?.chain) ? own : "";
+    // A looked-up or worked-out result for it posts its card: the coin and the result, never the
+    // address. An answered card rests on the visitor's word (`focus` is false only for one), and
+    // someone else's result is not "my wallet": both post the neutral text.
+    const base = shareUrl.replace(/\/$/, "");
+    const card: Card | undefined = focus && address && own && chain ? cardFor(chain, v.flag) : undefined;
+    const page = card ? `${base}/r/${card.slug}` : base;
+    $<HTMLAnchorElement>("kc-share-x")!.href = `https://x.com/intent/post?text=${encodeURIComponent(card?.post ?? SHARE_TEXT)}&url=${encodeURIComponent(page)}`;
+    // Opt-in only, the address after the #, never in the path. Only for the visitor's own address
+    // on a card that says something plain; only for an address a link can carry (linkable: never a 0x + 64 hex Sui address, a private key's shape);
+    // never for a chain picked under "Also valid on", which the link cannot carry.
+    const plain = focus && PLAIN.test(v.flag);
+    const withAddr = address && own && plain && current && linkable(current) && (!chosen || chosen === current.chain) ? own : "";
     if (shareAddr) shareAddr.hidden = !withAddr;
     if (shareAddrPanel) shareAddrPanel.hidden = true;
     shareAddr?.setAttribute("aria-expanded", "false");
     const addrLink = $<HTMLAnchorElement>("kc-share-addr-x");
-    if (addrLink) addrLink.href = withAddr ? `https://x.com/intent/post?text=${encodeURIComponent(shareAddrText(v))}&url=${encodeURIComponent(`${shareUrl.replace(/\/$/, "")}/#${encodeURIComponent(withAddr)}`)}` : "#";
+    if (addrLink) addrLink.href = withAddr ? `https://x.com/intent/post?text=${encodeURIComponent(shareAddrText(v))}&url=${encodeURIComponent(`${card ? page : `${base}/`}#${encodeURIComponent(withAddr)}`)}` : "#";
     result.hidden = false;
     if (focus) {
       result.focus({ preventScroll: true });
