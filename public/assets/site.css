@@ -250,3 +250,30 @@
   .kc-pill b { white-space: nowrap; }
   .kc-pill-go { display: none; }
 }
+
+/* Hero polish (December 2026): a quieter pill and lede, one box holding the field and both buttons. */
+.kc-pill { gap: 10px; padding: 7px 12px 7px 14px; }
+.kc-pill-d { font-weight: 500; color: var(--text); }
+.kc-pill-go { display: inline-block; width: 14px; height: 14px; background: currentColor; text-decoration: none;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3C/svg%3E") center / contain no-repeat; }
+.kc-lede { font-size: clamp(16px, 1.35vw, 18px); color: var(--text-3); }
+.kc-hero .kc { max-width: 820px; }
+.kc-box { display: flex; flex-direction: column; gap: 6px; padding: 6px 10px 10px; background: var(--surface); border: 1.5px solid var(--accent-blue); border-radius: 20px;
+  box-shadow: 0 0 0 4px rgba(48,100,255,.10), 0 12px 48px rgba(48,100,255,.14); transition: box-shadow .2s; }
+.kc-box:focus-within { box-shadow: 0 0 0 4px rgba(48,100,255,.22), 0 12px 56px rgba(48,100,255,.22); }
+.kc-in { height: 64px; padding: 0 12px; border: 0; background: none; color: var(--text); font: 400 19px/1 var(--font); letter-spacing: -0.01em; outline: none; min-width: 0; }
+.kc-in::placeholder { color: var(--text-3); opacity: 1; }
+.kc-acts { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.kc-acts .btn { height: 46px; padding: 0 20px; font-size: 15px; border-radius: 12px; }
+.kc-go::after { content: ""; width: 16px; height: 16px; margin-left: 8px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3C/svg%3E") center / contain no-repeat; }
+.field.is-error .kc-box { border-color: var(--bad); }
+.kc-detect .btn-link { font-size: var(--fs-small); }
+@media (max-width: 600px) {
+  .kc-br { display: none; }
+  .kc-in { height: 56px; font-size: 16px; }
+  .kc-acts .btn { padding: 0 14px; }
+  .kc-pill-go { display: inline-block; flex: none; }
+}

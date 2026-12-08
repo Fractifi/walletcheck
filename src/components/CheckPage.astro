@@ -44,18 +44,21 @@ const SHOWN = ['btc', 'eth', 'usdt', 'usdc', 'xrp', 'sol', 'doge'];
     <div class="dots dots--hero" aria-hidden="true"><div class="dots-i"></div></div>
     <div class="kc-hero-in">
       <div class="kc-head">
-        <a class="kc-pill" href={PQ_URL} target="_blank" rel="noopener"><b>2 December</b><span class="kc-pill-l">The NSA urged national security systems to move to post-quantum cryptography immediately.</span><span class="kc-pill-s">NSA urged a post-quantum move.</span><span class="kc-pill-go">See the timeline</span></a>
+        <a class="kc-pill" href={PQ_URL} target="_blank" rel="noopener"><span class="kc-pill-d">2 December</span><span class="kc-pill-l">The NSA urged national security systems to move to post-quantum cryptography immediately.</span><span class="kc-pill-s">NSA urged a post-quantum move.</span><span class="kc-pill-go" aria-label="See the timeline"></span></a>
         <h1 class="kc-h1">Check if your wallet’s public key is exposed</h1>
-        <p class="kc-lede">Check each address that holds coins, on any of the 50 largest coins. For most, the answer comes in seconds, with what to do next.</p>
+        <p class="kc-lede">Check each address that holds coins, on any of the 50 largest coins.<br class="kc-br" /> For most, the answer comes in seconds, with what to do next.</p>
       </div>
 
       <form class="kc" id="kc-form" novalidate autocomplete="off" data-share-url={shareUrl}>
         <div class="kc-entry">
           <div class="field" id="kc-field">
-            <div class="kc-row">
+            <div class="kc-box">
               <label class="kc-sr" for="kc-input">Public address</label>
-              <input class="input" id="kc-input" aria-describedby="kc-err kc-link-note kc-hint kc-who" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Paste a public address: bc1q..., 0x..., T..., r..." />
-              <button class="btn btn-primary" type="submit" id="kc-go">Check address</button>
+              <input class="kc-in" id="kc-input" aria-describedby="kc-err kc-link-note kc-who" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Paste a public address: bc1q..., 0x..., T..., r..." />
+              <div class="kc-acts">
+                <a class="btn btn-secondary kc-ex" href="/demo">See an example</a>
+                <button class="btn btn-primary kc-go" type="submit" id="kc-go">Check address</button>
+              </div>
             </div>
             <p class="err" id="kc-err" role="alert"></p>
             <p class="hint" id="kc-link-note" role="status" hidden></p>
@@ -65,6 +68,7 @@ const SHOWN = ['btc', 'eth', 'usdt', 'usdc', 'xrp', 'sol', 'doge'];
             <p class="kc-line kc-note" id="kc-note" hidden></p>
             <div class="kc-alt" id="kc-alt" hidden></div>
             <p class="kc-line kc-who" id="kc-who"></p>
+            <p class="kc-line"><button class="btn-link link-u" type="button" id="kc-manual-open" aria-expanded="false" aria-controls="kc-manual">Answer one question</button></p>
           </div>
           <ul class="kc-ticks">
             <li>Free</li>
@@ -72,8 +76,6 @@ const SHOWN = ['btc', 'eth', 'usdt', 'usdc', 'xrp', 'sol', 'doge'];
             <li>We never see your address</li>
             <li><a href={REPO} rel="noopener">Public source code</a></li>
           </ul>
-          <p class="kc-hint" id="kc-hint">Public address only. No honest site asks for your recovery phrase or private key, and this one never will.</p>
-          <p class="kc-links"><a class="link-u" href="/demo">See an example result</a><button class="btn-link link-u" type="button" id="kc-manual-open" aria-expanded="false" aria-controls="kc-manual">Rather not look it up? Answer one question instead</button></p>
         </div>
 
         <div class="kc-load" id="kc-load" hidden tabindex="-1">
@@ -210,7 +212,7 @@ const SHOWN = ['btc', 'eth', 'usdt', 'usdc', 'xrp', 'sol', 'doge'];
           <li>The check runs in your browser. Your address is never sent to our servers and never saved by us. Share on X posts which coin you checked and what the check found (or a general line), never the address. A rare result can still narrow down which address it is. The address goes into a link only if you choose Share with my address and then open X, which sends it to X. In that link it sits after the #, so our servers still never see it, though a browser that opens the link keeps it in its history. Like any website, our host logs your IP address when this page loads.</li>
           <li>To look an address up, your browser asks public block explorers directly: one or two services, which the page names before you press the button. They, and the network company in front of each (often Cloudflare), see your IP address and the address, as they would if you visited them yourself, and may keep logs. publicnode.com is run by Allnodes. Typing or pasting sends nothing: only pressing the button does. Use a VPN or Tor if that matters to you.</li>
           <li>This page counts visits with Vercel Web Analytics, which Vercel, our host, runs from this same site. It sets no cookies. For each visit it records the page you opened, with nothing after a # or ? in its link, so never a wallet address; the site you came from; your approximate location (down to the city); and your browser, operating system and device type. Vercel recognizes a returning visitor for up to 24 hours by a code made from the request, then drops it, and keeps no IP address with the counts. The page loads no advertising pixel and no other tracker. Its Content-Security-Policy header lets your browser connect only to this site and the explorers it names. You can read that header in your browser's developer tools.</li>
-          <li>Rather not ask any explorer, for example because you have never shared this address? For most coins, use <em>Answer one question instead</em>. The answer is worked out on this page. NEAR and Hedera keys can only be read with a lookup.</li>
+          <li>Rather not ask any explorer, for example because you have never shared this address? For most coins, paste it and choose <em>Answer one question</em> instead of Check. The answer is worked out on this page. NEAR and Hedera keys can only be read with a lookup.</li>
           <li>The <a href={REPO} rel="noopener">source code is public on GitHub</a>, so anyone can check what this page does with an address.</li>
         </ul>
       </div>
