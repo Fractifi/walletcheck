@@ -36,7 +36,22 @@ for (const f of ["src/scripts/verdict.ts", "src/scripts/checks.ts", "src/scripts
 
 // The privacy promise, on every built page (the home page and each result card's page): no tracker,
 // no third-party script, no inline script the CSP would block.
-const pages = [["index.html", html], ...CARDS.map((c) => [`r/${c.slug}.html`, existsSync(new URL(`../dist/r/${c.slug}.html`, import.meta.url)) ? readFileSync(new URL(`../dist/r/${c.slug}.html`, import.meta.url), "utf8") : ""])];
+// The example result: its own canonical, one h1, and no lookup. Its scripts must not name an explorer.
+const demo = readFileSync(new URL("../dist/demo.html", import.meta.url), "utf8");
+if (!/<link rel="canonical" href="https:\/\/pubkeycheck\.greywick\.digital\/demo"/.test(demo)) bad("demo canonical is not https://pubkeycheck.greywick.digital/demo");
+if ((demo.match(/<h1[\s>]/g) ?? []).length !== 1) bad("demo must have one <h1>");
+// Follow each script's imports: the checker can sit in a chunk the page's own script imports.
+const loaded = new Map();
+const load = (p) => {
+  if (loaded.has(p)) return;
+  const js = readFileSync(new URL(`../dist${p}`, import.meta.url), "utf8");
+  loaded.set(p, js);
+  for (const m of js.matchAll(/(?:import|from)\s*\(?\s*["']\.\/([^"']+\.js)["']/g)) load(`/_astro/${m[1]}`);
+};
+for (const m of demo.matchAll(/<script[^>]*\ssrc="(\/_astro\/[^"]+)"/g)) load(m[1]);
+for (const [p, js] of loaded)
+  if (/mempool\.space|publicnode\.com|haskoin|fastnear/.test(js)) bad(`demo loads ${p}, which names an explorer: the example must make no lookup`);
+const pages = [["index.html", html], ["demo.html", demo], ...CARDS.map((c) => [`r/${c.slug}.html`, existsSync(new URL(`../dist/r/${c.slug}.html`, import.meta.url)) ? readFileSync(new URL(`../dist/r/${c.slug}.html`, import.meta.url), "utf8") : ""])];
 for (const [name, html] of pages) {
 for (const needle of ["googletagmanager", "google-analytics.com", "gtag(", "reb2b", "plausible.io", "posthog", "cdn.segment.com", "hotjar"])
   if (html.toLowerCase().includes(needle)) bad(`tracker string in ${name}: ${needle}`);

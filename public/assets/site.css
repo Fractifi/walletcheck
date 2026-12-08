@@ -114,3 +114,5 @@
   .page.kc-top .page-head { gap: 8px; }
   .page.kc-top .page-col { gap: 12px; }
 }
+/* The example result page: a long address wraps. */
+.kc-hash { word-break: break-all; }

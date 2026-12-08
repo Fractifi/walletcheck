@@ -1,0 +1,64 @@
+---
+// An example result, finished before the page was built: the visitor clicks nothing, and the page
+// loads no checker script and makes no lookup (scripts/check.mjs fails if its scripts name an
+// explorer). The card is the checker's own verdict (verdictFor), worked out at build time from the
+// lookup recorded below, so its words stay those of a real check.
+// The address is the first receiving address in BIP 84's published test vectors: its recovery phrase
+// is public, so it is nobody's personal wallet. The Bitcoin genesis address would not do: the checker
+// reports it as "Not exposed", because its key sits in a pay-to-public-key output that an address
+// lookup cannot see.
+import Layout from '../layouts/Layout.astro';
+import { verdictFor } from '../scripts/verdict';
+import { CHAIN_NAMES, type Observation } from '../scripts/checks';
+import type { Detected } from '../scripts/detect';
+
+const title = 'Example result: an exposed Bitcoin key | Wallet check by Greywick Digital';
+const description = 'What the wallet check shows for an address whose public key is already on-chain: an example result for a public Bitcoin test address.';
+const ogAlt = 'Is your public key already on-chain? A free address check by Greywick Digital for the 50 largest coins. It runs in your browser and never stores your address.';
+const BIP84 = 'https://github.com/bitcoin/bips/blob/master/bip-0084.mediawiki';
+
+// Recorded with the checker's own lookup (src/scripts/checks.ts).
+const CHECKED = { iso: '2026-12-08T11:26:08Z', text: '8 December 2026 at 11:26 UTC' };
+const address = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu';
+const d: Detected = { chain: 'btc', kind: 'p2wpkh', address, label: 'Bitcoin, native SegWit (bc1q)' };
+const obs: Observation = {
+  sent: true, holds: false, unused: false,
+  notes: ['We also checked the legacy (1... or L...) form of the same key.'],
+  source: `Looked up on mempool.space and api.haskoin.com on ${CHECKED.text}. This page made no lookup.`,
+};
+const v = verdictFor(d, obs);
+---
+
+<Layout title={title} description={description} ogAlt={ogAlt} path="/demo">
+<main class="as-main" id="main">
+
+  <section class="page kc-top">
+    <div class="dots dots--hero" aria-hidden="true"><div class="dots-i"></div></div>
+    <div class="page-col">
+      <div class="page-head page-head--wide">
+        <p class="tag">Example result</p>
+        <h1 class="h1">This is what an exposed key looks like.</h1>
+        <p class="lede">An example result for a public address, worked out on <time datetime={CHECKED.iso}>{CHECKED.text}</time>. The address, <span class="mono kc-hash">{address}</span>, is the first receiving address in <a class="link-u" href={BIP84} target="_blank" rel="noopener noreferrer">BIP 84's published test vectors</a>, so it belongs to no one's personal wallet.</p>
+      </div>
+
+      <div class="form-card kc">
+        <div class="kc-result" id="kc-result">
+          <div class="kc-res-head">
+            <p class="micro mono">{CHAIN_NAMES[d.chain]}, address ending {address.slice(-4)}</p>
+            <span class={`flag ${v.tone}`}>{v.flag}</span>
+          </div>
+          <h2 class="h4">{v.title}</h2>
+          <div class="kc-body">{v.body.map((t) => <p>{t}</p>)}</div>
+          <h3 class="h6">What to do</h3>
+          <ul class="bullets kc-do">{v.actions.map((t) => <li>{t}</li>)}</ul>
+          <p class="kc-src micro">{v.source}</p>
+        </div>
+        <div class="btns">
+          <a class="btn btn-primary" href="/">Check your address</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+</Layout>
