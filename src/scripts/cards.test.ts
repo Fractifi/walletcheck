@@ -8,7 +8,7 @@ import { verdictFor } from "./verdict.ts";
 import { modeFor, type Observation } from "./checks.ts";
 import type { Detected, ChainId } from "./detect.ts";
 import { CARDS, cardFor, PLAIN } from "../lib/cards.ts";
-import { cardHash } from "../lib/card-hash.ts";
+import { cardHash, fileHash } from "../lib/card-hash.ts";
 
 const obs = (o: Partial<Observation>): Observation => ({ sent: null, notes: [], source: "test", ...o });
 const CHAINS: ChainId[] = ["btc", "ltc", "doge", "bch", "zec", "evm", "tron", "xrp", "sol", "xlm", "near", "sui", "ton", "ada", "hbar", "tao", "xmr", "canton", "avax-xp", "cro-pos"];
@@ -66,9 +66,10 @@ test("results with nothing plain to say have no card", () => {
   assert.equal(cardFor("sol", "Not exposed"), undefined);
 });
 
-test("every image was rendered from its card's current text (node scripts/cards.mjs)", () => {
+test("every image is the one rendered from its card's current text and template (node scripts/cards.mjs)", () => {
   const manifest = JSON.parse(readFileSync(new URL("../../public/assets/cards/manifest.json", import.meta.url), "utf8"));
-  assert.deepEqual(manifest, Object.fromEntries(CARDS.map((c) => [c.slug, cardHash(c)])));
+  const png = (slug: string) => fileHash(new URL(`../../public/assets/cards/${slug}.png`, import.meta.url).pathname);
+  assert.deepEqual(manifest, Object.fromEntries(CARDS.map((c) => [c.slug, { text: cardHash(c), png: png(c.slug) }])));
 });
 
 test("a card says what one check covers: an address on UTXO chains, nothing for an empty one", () => {
@@ -77,5 +78,5 @@ test("a card says what one check covers: an address on UTXO chains, nothing for 
   assert.equal(cardFor("evm", "Not exposed")?.who, "My Ethereum wallet:");
   assert.equal(cardFor("btc", "Exposed, empty"), undefined);
   assert.equal(cardFor("ton", "Key public, empty"), undefined);
-  assert.equal(cardFor("hbar", "Keys public"), undefined);
+  assert.equal(cardFor("hbar", "Public, curve unknown"), undefined);
 });

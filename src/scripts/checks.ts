@@ -415,8 +415,8 @@ interface XrplTx { tx_json?: { Account?: string; SigningPubKey?: string }; meta?
 
 async function xrpl(a: string): Promise<Observation> {
   const url = "https://xrplcluster.com/";
-  const info = (await postJson(url, { method: "account_info", params: [{ account: a, ledger_index: "validated", api_version: 2 }] })) as
-    { result: { error?: string; account_data?: { Sequence: number; AMMID?: string; VaultID?: string; RegularKey?: string } } };
+  const info = (await postJson(url, { method: "account_info", params: [{ account: a, ledger_index: "validated", api_version: 2, signer_lists: true }] })) as
+    { result: { error?: string; account_data?: { Sequence: number; AMMID?: string; VaultID?: string; RegularKey?: string }; signer_lists?: unknown[] } };
   const res = info.result;
   if (res.error === "actMalformed") throw new LookupError("xrplcluster.com says the address is malformed");
   if (res.account_data?.AMMID || res.account_data?.VaultID)
@@ -432,12 +432,17 @@ async function xrpl(a: string): Promise<Observation> {
   const txs = txr.result.transactions;
   const own = txs.find((t) => t.tx_json?.Account === a);
   const notes: string[] = [];
-  // Ed25519 only if every transaction of its own that we read was signed with an Ed25519 key, and no
-  // regular key (which may be on any curve) is set.
+  // The master key signs an account's first transaction (a regular key or signer list needs it first).
+  // An Ed25519 master settles the curve only when no other key can sign: no regular key, no signer
+  // list, no multi-signed transaction. Otherwise the curve of the keys that sign is not known here.
   const mine = txs.filter((t) => t.tx_json?.Account === a);
-  const ed = mine.length > 0 && mine.every((t) => !!t.tx_json?.SigningPubKey?.toUpperCase().startsWith("ED")) && !res.account_data?.RegularKey;
-  if (ed) notes.push("This account signs with an Ed25519 key, not secp256k1.");
-  const curve = ed ? "Ed25519" : undefined;
+  const isEd = (t: XrplTx) => !!t.tx_json?.SigningPubKey?.toUpperCase().startsWith("ED");
+  const edMaster = mine.length > 0 && isEd(mine[0]);
+  // A non-Ed25519 signature after an Ed25519 master came from another key (one since removed, perhaps).
+  const others = !!res.account_data?.RegularKey || !!res.signer_lists?.length || !mine.every(isEd);
+  if (edMaster && !others) notes.push("This account signs with an Ed25519 key, not secp256k1.");
+  if (edMaster && others) notes.push("Its master key is Ed25519, but other keys (a regular key or a signer list) sign for it too, and this page cannot tell their curves.");
+  const curve = edMaster ? (others ? "unknown" : "Ed25519") : undefined;
   if (res.error === "actNotFound") {
     if (!own && txs.length >= 20) throw new LookupError("xrplcluster.com has more history than we read");
     if (!own && (txr.result.ledger_index_min ?? Infinity) > 32570) throw new LookupError("xrplcluster.com could not show full history");
@@ -481,6 +486,9 @@ async function hedera(a: string): Promise<Observation> {
       ? { sent: false, keyless: true, notes: ["This is a system account with no key, so there is nothing to protect."], source: seen(["mainnet-public.mirrornode.hedera.com"]) }
       : { sent: false, notes: ["This account has no key yet (a hollow account). Its first transaction will publish it."], source: seen(["mainnet-public.mirrornode.hedera.com"]) };
   const tree = t === "ProtobufEncoded" ? hederaKeyTree((r.key as { key?: unknown }).key) : null;
+  // A key that is a contract ID: the contract's code controls the account, and it has no key of its own.
+  if (tree && "leaf" in tree && tree.leaf === "contract")
+    return { sent: null, contract: { owners: [] }, notes: ["Its key is a contract: that contract's code controls it."], source: seen(["mainnet-public.mirrornode.hedera.com"]) };
   const curve = t === "ECDSA_SECP256K1" || (tree && satisfiedBy(tree, "secp")) ? "secp256k1"
     : t === "ED25519" || (tree && onlyEd(tree)) ? "Ed25519"
     : undefined;
@@ -492,12 +500,15 @@ async function hedera(a: string): Promise<Observation> {
   return { sent: true, notes: [`Hedera stores every account's key in public state. This one uses ${kind}.`], source: seen(["mainnet-public.mirrornode.hedera.com"]), curve };
 }
 
-// A Hedera Key (protobuf): ed25519 = 2, ECDSA_secp256k1 = 7, thresholdKey = 5 {threshold = 1, keys = 2},
-// keyList = 6 {keys = 1, repeated}; anything else (a contract, RSA, ECDSA P-384) is a leaf no one can sign for.
-type HKey = { leaf: "ed" | "secp" | "other" } | { need: number; keys: HKey[] };
+// A Hedera Key (protobuf, hedera-protobufs basic_types.proto): ed25519 = 2, ECDSA_secp256k1 = 7,
+// thresholdKey = 5 {threshold = 1, keys = 2}, keyList = 6 {keys = 1, repeated}, contractID = 1 and
+// delegatable_contract_id = 8 (the contract authorizes itself); RSA and ECDSA P-384 are other leaves.
+// Nesting is at most 15 levels; one primitive key's signatures count once toward a threshold.
+type HKey = { leaf: "ed" | "secp" | "contract" | "other"; id: string } | { need: number; keys: HKey[] };
 
 export function hederaKeyTree(hex: unknown): HKey | null {
-  if (typeof hex !== "string" || !/^([0-9a-f]{2})+$/i.test(hex)) return null;
+  // A Hedera transaction is at most 6 KB, so a real key is shorter than that.
+  if (typeof hex !== "string" || hex.length > 12288 || !/^([0-9a-f]{2})+$/i.test(hex)) return null;
   const b = hex.match(/../g)!.map((h) => parseInt(h, 16));
   const varint = (pos: { p: number }, end: number) => {
     let v = 0;
@@ -527,12 +538,14 @@ export function hederaKeyTree(hex: unknown): HKey | null {
   };
   const list = (start: number, end: number, depth: number) => fields(start, end).filter((f) => f[0] === 1 && f[1] === 2).map((f) => key(f[2], f[3], depth + 1));
   const key = (start: number, end: number, depth: number): HKey => {
-    if (depth > 8) throw new Error("deep");
+    if (depth > 15) throw new Error("deep");
     const fs = fields(start, end);
     if (fs.length !== 1 || fs[0][1] !== 2) throw new Error("oneof");
     const [n, , s, e] = fs[0];
-    if (n === 2) return { leaf: "ed" };
-    if (n === 7) return { leaf: "secp" };
+    const id = hex.slice(2 * s, 2 * e).toLowerCase();
+    if (n === 2) return { leaf: "ed", id };
+    if (n === 7) return { leaf: "secp", id };
+    if (n === 1 || n === 8) return { leaf: "contract", id };
     if (n === 6) {
       const keys = list(s, e, depth);
       return { need: keys.length, keys };
@@ -543,7 +556,7 @@ export function hederaKeyTree(hex: unknown): HKey | null {
       const ks = parts.find((f) => f[0] === 2 && f[1] === 2);
       return { need, keys: ks ? list(ks[2], ks[3], depth) : [] };
     }
-    return { leaf: "other" };
+    return { leaf: "other", id };
   };
   try {
     return key(0, b.length, 0);
@@ -554,7 +567,9 @@ export function hederaKeyTree(hex: unknown): HKey | null {
 
 /** Can keys of this kind alone sign for the account? */
 const satisfiedBy = (k: HKey, kind: "secp"): boolean =>
-  "leaf" in k ? k.leaf === kind : k.need > 0 && k.keys.filter((c) => satisfiedBy(c, kind)).length >= k.need;
+  "leaf" in k
+    ? k.leaf === kind
+    : k.need > 0 && new Set(k.keys.filter((c) => satisfiedBy(c, kind)).map((c, i) => ("leaf" in c ? c.id : `#${i}`))).size >= k.need;
 const onlyEd = (k: HKey): boolean => ("leaf" in k ? k.leaf === "ed" : k.keys.length > 0 && k.keys.every(onlyEd));
 
 // ---------------------------------------------------------------- NEAR

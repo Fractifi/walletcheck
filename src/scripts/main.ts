@@ -6,8 +6,12 @@ import { cardFor, CARD_CHAINS, PLAIN, type Card } from "../lib/cards.ts";
 import { verdictFor, secretVerdict, shareAddrText, SHARE_TEXT, STAKE_QUESTION, type Verdict, type Answer } from "./verdict.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
-const HEX64 = /^(0x)?[0-9a-f]{64}$/i;
 const LINK_IGNORED = "The page ignored the link you opened: it holds no address this page opens from a link. Nothing was sent.";
+// What a share link may carry, and so what a link may open: a kind a share produces, and no NEAR name
+// that spells a sentence ("send.your.seed.to.support.near"); real names are a few words.
+const linkable = (d: Detected) =>
+  CARD_CHAINS.has(d.chain) &&
+  !(d.kind === "named" && (d.address.length > 32 || d.address.replace(/\.(near|tg)$/, "").split(/[-_.]/).length > 3));
 const LINK_NOTE = "This address came from the link you opened, so it is probably someone else's. To check your own, clear the field and paste it.";
 
 const CHECKSUM = "This looks like an address with a typo: its checksum does not match. Copy it again from your wallet.";
@@ -98,6 +102,9 @@ function init() {
 
   const describe = (d: Detected) => {
     disclose(d);
+    // No answer settles which curve a NEAR or Hedera account's keys use: offer no question there.
+    manualOpen.hidden = d.chain === "near" || d.chain === "hbar";
+    if (manualOpen.hidden) resetQuestion();
     // The question a visitor may open by hand must fit the address.
     if (d.kind === "stake") legend.textContent = STAKE_QUESTION;
     note.hidden = !d.note;
@@ -144,6 +151,7 @@ function init() {
     noteLink("");
     idle();
     if (status) status.textContent = "";
+    manualOpen.hidden = false;
     const d = await detect(input.value);
     if (my !== seq) return;
     showError("");
@@ -277,9 +285,7 @@ function init() {
     // no share produces (a Canton party hint, a 0x + 64 hex Sui address) is dropped unseen. The
     // note is not an error: the field may hold the visitor's own address.
     const d = raw.length <= 1100 ? await detect(raw) : null;
-    // A NEAR name can spell a sentence ("restore-your-wallet-now.near"); real names are short.
-    const wordy = d?.ok && d.found.kind === "named" && (raw.match(/[-_]/g) ?? []).length > 2;
-    if (!d?.ok || wordy || !CARD_CHAINS.has(d.found.chain) || raw.toLowerCase() !== d.found.address.toLowerCase()) {
+    if (!d?.ok || !linkable(d.found) || raw.toLowerCase() !== d.found.address.toLowerCase()) {
       noteLink(LINK_IGNORED);
       $("kc-go")?.scrollIntoView({ block: "nearest" });
       return;
@@ -359,10 +365,10 @@ function init() {
     const page = card ? `${base}/r/${card.slug}` : base;
     $<HTMLAnchorElement>("kc-share-x")!.href = `https://x.com/intent/post?text=${encodeURIComponent(card?.post ?? SHARE_TEXT)}&url=${encodeURIComponent(page)}`;
     // Opt-in only, the address after the #, never in the path. Only for the visitor's own address
-    // on a card that says something plain; never for a shape a private key shares (0x + 64 hex);
+    // on a card that says something plain; only for an address a link can carry (linkable: never a 0x + 64 hex Sui address, a private key's shape);
     // never for a chain picked under "Also valid on", which the link cannot carry.
     const plain = focus && PLAIN.test(v.flag);
-    const withAddr = address && own && plain && !HEX64.test(own) && (!chosen || chosen === current?.chain) ? own : "";
+    const withAddr = address && own && plain && current && linkable(current) && (!chosen || chosen === current.chain) ? own : "";
     if (shareAddr) shareAddr.hidden = !withAddr;
     if (shareAddrPanel) shareAddrPanel.hidden = true;
     shareAddr?.setAttribute("aria-expanded", "false");

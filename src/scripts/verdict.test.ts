@@ -81,12 +81,12 @@ test("a Hedera account's keys are public whatever the answer, and the pill names
   const hbar: Detected = { chain: "hbar", kind: "account", label: "HBAR", address: "0.0.1234567" };
   for (const a of ["yes", "no", "unsure"] as const) {
     const v = verdictFor(hbar, undefined, a);
-    assert.equal(v.flag, "Keys public", a);
+    assert.equal(v.flag, "Public, curve unknown", a);
     assert.notEqual(v.tone, "ok", a);
   }
   // A key list this page cannot read: public, curve unknown, never the blue "not named" pill.
   const list = verdictFor(hbar, obs({ sent: true, notes: ["This one uses a key list, and this page cannot tell which curves it relies on."] }));
-  assert.deepEqual([list.flag, list.tone], ["Keys public", "info"]);
+  assert.deepEqual([list.flag, list.tone], ["Public, curve unknown", "info"]);
   assert.deepEqual([verdictFor(hbar, obs({ sent: true, curve: "secp256k1" })).flag, verdictFor(hbar, obs({ sent: true, curve: "Ed25519" })).flag], ["Exposed by design", "Public by design"]);
 });
 
@@ -175,7 +175,7 @@ test("NEAR: a secp256k1 full-access key is exposed by design, Ed25519 public by 
 test("NEAR: an answer without a lookup keeps the keys-in-state card, hedged, with no curve on the pill", () => {
   for (const a of ["yes", "no", "unsure"] as const) {
     const v = verdictFor(nearD, undefined, a);
-    assert.equal(v.flag, "Keys public", a);
+    assert.equal(v.flag, "Public, curve unknown", a);
     assert.notEqual(v.tone, "ok", a);
     assert.match(v.title, /usually public/, a);
   }
@@ -202,8 +202,9 @@ test("NEAR: a contract account's card never says it has no key, and its action f
 });
 
 test("NEAR and Hedera: a lookup that cannot decide offers no question, which could not settle a curve", () => {
-  for (const o of [obs({ sent: null, retry: true }), obs({ sent: null, notes: ["It has more access keys than this page reads."] })]) {
-    const v = verdictFor(nearD, o);
+  const hbarD: Detected = { chain: "hbar", kind: "account", label: "HBAR", address: "0.0.1234567" };
+  for (const [d, o] of [[nearD, obs({ sent: null, retry: true })], [nearD, obs({ sent: null, notes: ["It has more access keys than this page reads."] })], [hbarD, obs({ sent: null, retry: true })]] as const) {
+    const v = verdictFor(d, o);
     assert.equal(v.flag, "Not sure yet");
     assert.ok(!v.ask);
   }
@@ -215,4 +216,11 @@ test("NEAR 0u: no account now, and its keys become public when it is set up, not
   assert.equal(unused.title, "No account exists at this address now.");
   assert.match(unused.actions.join(" "), /become public when the account is set up/);
   assert.doesNotMatch(unused.actions.join(" "), /until it sends or signs/);
+});
+
+test("XRPL: a key of unknown curve is public but neither red nor 'not named'", () => {
+  const xrp: Detected = { chain: "xrp", kind: "account", label: "XRP", address: "rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh" };
+  const v = verdictFor(xrp, obs({ sent: true, curve: "unknown" }));
+  assert.deepEqual([v.flag, v.tone], ["Public, curve unknown", "info"]);
+  assert.doesNotMatch(v.body.join(" "), /curve the 3 December warning is about|was not named/);
 });

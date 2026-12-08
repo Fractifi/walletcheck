@@ -50,7 +50,8 @@ for (const m of html.matchAll(/<link[^>]+href="(https?:[^"]+)"/g))
   if (!m[1].startsWith("https://pubkeycheck.greywick.digital/")) bad(`link to another site's resource in ${name}: ${m[1]}`);
 }
 
-// Every local asset the page references exists.
+// Every local asset each page references exists.
+for (const [, html] of pages)
 for (const m of html.matchAll(/(?:href|src)="(\/(?:assets|_astro)\/[^"?]+)/g)) {
   const p = m[1].startsWith("/_astro/") ? new URL(`../dist${m[1]}`, import.meta.url) : new URL(`../public${m[1]}`, import.meta.url);
   if (!existsSync(p)) bad(`references ${m[1]}, which does not exist`);

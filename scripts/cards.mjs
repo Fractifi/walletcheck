@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CARDS, cardText } from "../src/lib/cards.ts";
-import { cardHash } from "../src/lib/card-hash.ts";
+import { cardHash, fileHash } from "../src/lib/card-hash.ts";
 
 const chrome = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const out = fileURLToPath(new URL("../public/assets/cards/", import.meta.url));
@@ -24,4 +24,4 @@ for (const c of CARDS) {
   }
   console.log(c.slug);
 }
-writeFileSync(join(out, "manifest.json"), JSON.stringify(Object.fromEntries(CARDS.map((c) => [c.slug, cardHash(c)])), null, 1) + "\n");
+writeFileSync(join(out, "manifest.json"), JSON.stringify(Object.fromEntries(CARDS.map((c) => [c.slug, { text: cardHash(c), png: fileHash(join(out, `${c.slug}.png`)) }])), null, 1) + "\n");

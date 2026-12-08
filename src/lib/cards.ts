@@ -64,13 +64,13 @@ const WHAT: Record<Status, Pick<Card, "flag" | "tone" | "what" | "sub">> = {
     sub: "On a curve the 3 December warning did not name.",
   },
   "post-quantum": {
-    flag: "Post-quantum", tone: "ok", what: "only post-quantum keys can move it",
+    flag: "Post-quantum", tone: "ok", what: "controlled only by post-quantum keys",
     sub: "ML-DSA-65, a lattice scheme: the 3 December warning does not apply to it.",
   },
 };
 
 // On these chains a check covers one address of a wallet that uses many: the card says "address".
-const UTXO = new Set<ChainId>(["btc", "ltc", "doge", "bch", "zec"]);
+const UTXO = new Set<ChainId>(["btc", "ltc", "doge", "bch", "zec", "avax-xp"]);
 
 function card(chain: ChainId, status: Status): Card {
   const coin = COIN[chain];
@@ -85,11 +85,11 @@ function card(chain: ChainId, status: Status): Card {
 
 /** The result pills that say something plain about the key, and their card: the only results a share
  * may carry. An empty address ("Exposed, empty") is no risk while it stays empty, so it has none. */
-const STATUS_OF: Record<string, Status> = {
-  "Exposed": "exposed", "Key public": "key-public", "Not exposed": "hidden",
-  "Exposed by design": "exposed-by-design", "Public by design": "public-by-design", "Post-quantum": "post-quantum",
-};
-export const PLAIN = { test: (flag: string) => Object.hasOwn(STATUS_OF, flag) };
+const STATUS_OF = new Map<string, Status>([
+  ["Exposed", "exposed"], ["Key public", "key-public"], ["Not exposed", "hidden"],
+  ["Exposed by design", "exposed-by-design"], ["Public by design", "public-by-design"], ["Post-quantum", "post-quantum"],
+]);
+export const PLAIN = { test: (flag: string) => STATUS_OF.has(flag) };
 
 /** The chains a share can produce a link for: a link to any other kind is not one of ours. */
 export const CARD_CHAINS = new Set(Object.keys(REACH) as ChainId[]);
@@ -103,6 +103,6 @@ const BY_SLUG = new Map(CARDS.map((c) => [c.slug, c]));
 
 /** The card for a result, or undefined when the result has none (answered, unsure, a contract...). */
 export function cardFor(chain: ChainId, flag: string): Card | undefined {
-  const status = Object.hasOwn(STATUS_OF, flag) ? STATUS_OF[flag] : undefined;
+  const status = STATUS_OF.get(flag);
   return status && BY_SLUG.get(`${chain}-${status}`);
 }

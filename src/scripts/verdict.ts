@@ -41,7 +41,7 @@ export function shareAddrText(v: Verdict): string {
     : v.flag.startsWith("Exposed")
     ? "My address has an exposed public key, like most wallets that have ever sent a payment."
     : v.flag === "Post-quantum"
-    ? "Only post-quantum keys can move my address's funds."
+    ? "My account is controlled only by post-quantum keys."
     : v.flag.startsWith("Key public")
     ? "My address's public key is on-chain, on a curve the 3 December warning did not name."
     : v.flag === "Not exposed"
@@ -62,7 +62,7 @@ const CURVE: Partial<Record<Detected["chain"], string>> = {
 
 const PQ_LINE = "ML-DSA-65 (NIST FIPS 204) is a lattice-based signature scheme, not an elliptic curve, so the attack in the 3 December warning does not apply to it.";
 const NEAR_SWITCH =
-  "If you want to, NEAR already accepts post-quantum ML-DSA-65 keys, and an account can switch to one without moving its funds: add the new full-access key in a wallet that supports it, then remove the old keys in a later transaction that the new key signs. Never delete the account itself. There is no rush.";
+  "NEAR already accepts post-quantum ML-DSA-65 keys. If you want to, an account can switch to one without moving its funds: add the new full-access key in a wallet that supports it, then remove the old keys in a later transaction that the new key signs. Never delete the account itself. There is no rush.";
 
 const NOT_NAMED = (curve: string) =>
   `The 3 December warning named secp256k1 (the curve behind Bitcoin and Ethereum signatures) and the pairing curves BN254 and BLS12-381. ${curve} was not named. Whether a better attack on one elliptic curve carries over to another is not known, because nobody has published the attack.`;
@@ -199,7 +199,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
     const curveUnknown = keyState && !obs?.curve;
     return {
       // One label per color: a public key on the curve the warning named is exposed, by design.
-      tone: namedCurve ? "bad" : "info", flag: namedCurve ? "Exposed by design" : curveUnknown ? "Keys public" : "Public by design",
+      tone: namedCurve ? "bad" : "info", flag: namedCurve ? "Exposed by design" : curveUnknown ? "Public, curve unknown" : "Public by design",
       title: taproot
         ? "Taproot addresses show their public key."
         : mweb
@@ -332,7 +332,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
   const notes = obs?.notes ?? [];
   const curveLine = named
     ? "This is the curve the 3 December warning is about. Most wallets that have ever sent a payment look like this, so you are in large company."
-    : curve ? NOT_NAMED(curve) : "";
+    : curve && curve !== "unknown" ? NOT_NAMED(curve) : "";
   const utxo = ["btc", "ltc", "doge", "bch", "zec"].includes(d.chain);
 
   if (sent === true) {
@@ -340,7 +340,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
     return {
       // One label per color, as on the by-design cards: "Exposed" (red) only for the curve the warning named.
       tone: named ? "bad" : "info",
-      flag: `${named ? "Exposed" : "Key public"}${emptyNow ? ", empty" : ""}`,
+      flag: `${named ? "Exposed" : curve === "unknown" ? "Public, curve unknown" : "Key public"}${emptyNow ? ", empty" : ""}`,
       title: !obs
         ? "From your answer: this address has revealed its public key."
         : emptyNow ? "This address revealed its key, but it holds nothing now." : "This address has revealed its public key.",
@@ -354,7 +354,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
       ].filter(Boolean),
       actions: emptyNow
         ? ["Do not send coins to this address again. Use a new receiving address from your wallet.", "Check the addresses that do hold your coins: your wallet's coin or address list shows them.", CALM]
-        : named
+        : named || curve === "unknown"
           ? [CALM, BIG, moveAdvice(d), SCAM]
           : [`Watch ${name}'s official channels. If a key upgrade is needed, your wallet will tell you how to move.`, CALM, SCAM],
       next: obs?.next,

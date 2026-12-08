@@ -14,6 +14,7 @@ const { byId, win, location, replaced } = setupDom("#" + ADDR);
 
 // EVM chains answer "sent" (so the card says Exposed); Bitcoin explorers answer "never used".
 let hlRole = "missing";
+let nearKeys: unknown[] | null = null;
 const calls: string[] = [];
 const zero = { funded_txo_count: 0, funded_txo_sum: 0, spent_txo_count: 0, spent_txo_sum: 0, tx_count: 0 };
 const json = (v: unknown) => new Response(JSON.stringify(v));
@@ -25,7 +26,9 @@ globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
   if (u.host === "api.haskoin.com") return json({ received: 0, confirmed: 0, unconfirmed: 0, txs: 0 });
   if (u.host === "api.hyperliquid.xyz") return json(body.type === "userRole" ? { role: hlRole, data: { user: MASTER } } : {});
   if (u.host === "rpc.mainnet.fastnear.com")
-    return json(body.params.request_type === "view_account" ? { error: { cause: { name: "UNKNOWN_ACCOUNT" } } } : { result: { keys: [] } });
+    return json(body.params.request_type === "view_account"
+      ? (nearKeys ? { result: { code_hash: "11111111111111111111111111111111" } } : { error: { cause: { name: "UNKNOWN_ACCOUNT" } } })
+      : { result: { keys: nearKeys ?? [] } });
   const c = EVM_CHAINS.find((x) => x.host === u.host)!;
   const nonce = hlRole === "agent" ? "0x0" : "0x1";
   return json([{ id: 1, result: "0x" + c.id.toString(16) }, { id: 2, result: nonce }, { id: 3, result: "0x" }].slice(0, body.length));
@@ -287,4 +290,29 @@ test("a NEAR name nobody has created gets no offer under it, and no card", async
   assert.equal(byId["kc-cta"].hidden, true);
   assert.equal(share().hidden, true);
   assert.doesNotMatch(decodeURIComponent(byId["kc-share-x"].href), /\/r\//);
+});
+
+test("every address share the page offers opens again from its link; a NEAR name that spells a sentence gets none", async () => {
+  nearKeys = [{ public_key: "ed25519:" + "A".repeat(43), access_key: { permission: "FullAccess" } }];
+  for (const name of ["alice-main.near", "send.your.seed.to.support.near"]) {
+    byId["kc-clear"].fire("click");
+    await paste(name);
+    await check();
+    const offered = !share().hidden;
+    assert.equal(offered, name === "alice-main.near", name);
+    byId["kc-clear"].fire("click");
+    location.hash = "#" + name;
+    win.fire("hashchange");
+    await tick();
+    assert.equal(input.value === name, offered, `${name} reopens only if it was offered`);
+  }
+  nearKeys = null;
+});
+
+test("NEAR and Hedera offer no question: no answer settles which curve their keys use", async () => {
+  byId["kc-clear"].fire("click");
+  await paste("alice.near");
+  assert.equal(byId["kc-manual-open"].hidden, true);
+  await paste(ADDR);
+  assert.equal(byId["kc-manual-open"].hidden, false);
 });

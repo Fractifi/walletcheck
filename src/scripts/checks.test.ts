@@ -313,7 +313,7 @@ test("NEAR: a throttled or unreadable answer is 'not sure', never a verdict", as
 // ---------------------------------------------------------------- Hedera key lists
 
 test("Hedera: a key list or threshold key is read for its curves", async () => {
-  const leaf = (tag: string) => `0a23${tag}21${"02" + "ab".repeat(32)}`;
+  const leaf = (tag: string, fill = "ab") => `0a23${tag}21${"02" + fill.repeat(32)}`;
   const edLeaf = `0a22${"12"}20${"cd".repeat(32)}`;
   const threshold = (need: number, leaves: string[]) => {
     const list = leaves.join("");
@@ -325,16 +325,21 @@ test("Hedera: a key list or threshold key is read for its curves", async () => {
     return lookup({ chain: "hbar", kind: "account", label: "HBAR", address: "0.0.10980431" });
   };
   // The reviewer's live account: 2-of-3, every member secp256k1.
-  assert.equal((await run(threshold(2, [leaf("3a"), leaf("3a"), leaf("3a")]))).curve, "secp256k1");
+  assert.equal((await run(threshold(2, [leaf("3a", "ab"), leaf("3a", "ac"), leaf("3a", "ad")]))).curve, "secp256k1");
   assert.equal((await run(threshold(2, [edLeaf, edLeaf]))).curve, "Ed25519");
   // One secp256k1 key cannot meet a 2-of-3 on its own; the others are Ed25519: no single curve decides.
   const mixed = await run(threshold(2, [leaf("3a"), edLeaf, edLeaf]));
   assert.deepEqual([mixed.sent, mixed.curve], [true, undefined]);
   assert.match(mixed.notes.join(" "), /cannot tell which curves/);
   assert.equal((await run("zz")).curve, undefined);
+  // One key listed twice counts once: 2-of-3 with the same secp256k1 key twice is not satisfied by it.
+  assert.equal((await run(threshold(2, [leaf("3a"), leaf("3a"), edLeaf]))).curve, undefined);
+  // A contract key: the contract's code controls the account.
+  const contract = await run("0a0518ddf4b901");
+  assert.deepEqual([contract.contract, contract.curve], [{ owners: [] }, undefined]);
 });
 
-test("XRPL: Ed25519 only when every own transaction read was Ed25519-signed and no regular key is set", async () => {
+test("XRPL: Ed25519 only when the master key is and no regular key, signer list or multi-signature can sign", async () => {
   const A = "rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh";
   const xrp: Detected = { chain: "xrp", kind: "account", label: "XRP", address: A };
   const tx = (k: string) => ({ tx_json: { Account: A, SigningPubKey: k } });
@@ -346,6 +351,14 @@ test("XRPL: Ed25519 only when every own transaction read was Ed25519-signed and 
     return lookup(xrp);
   };
   assert.equal((await run([tx(ED), tx(ED)])).curve, "Ed25519");
-  assert.equal((await run([tx(ED), tx(SECP)])).curve, undefined);
-  assert.equal((await run([tx(ED)], "rPEPPER7kfTD9w2To4CQk6UCfuHM9c6GDY")).curve, undefined);
+  // The master key signs first; a secp256k1 master is the default curve.
+  assert.equal((await run([tx(SECP), tx(ED)])).curve, undefined);
+  // An Ed25519 master with a regular key, a signer list or a multi-signed transaction: curve unknown, never red.
+  assert.equal((await run([tx(ED), tx(ED)], "rPEPPER7kfTD9w2To4CQk6UCfuHM9c6GDY")).curve, "unknown");
+  assert.equal((await run([tx(ED), tx("")])).curve, "unknown");
+  assert.equal((await run([tx(ED), tx(SECP)])).curve, "unknown");
+  stub({ "xrplcluster.com": (_u, b) => json(b.method === "account_info"
+    ? (assert.equal(b.params[0].signer_lists, true), { result: { account_data: { Sequence: 5 }, signer_lists: [{ SignerEntries: [] }] } })
+    : { result: { ledger_index_min: 1, transactions: [tx(ED)] } }) });
+  assert.equal((await lookup(xrp)).curve, "unknown");
 });
