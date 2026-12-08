@@ -27,8 +27,9 @@ test("every page carries a strict CSP", () => {
 test("every host the checks call is allowed, and nothing else is", () => {
   assert.ok(hostsInChecks.size > 10, `found only ${hostsInChecks.size} hosts in checks.ts`);
   for (const h of hostsInChecks) assert.ok(allows(connect, h), `checks.ts calls ${h} but the CSP blocks it`);
+  // 'self' is used by Vercel Web Analytics (/_vercel/insights/), not by checks.ts
   for (const s of connect)
-    assert.ok([...hostsInChecks].some((h) => allows([s], h)), `the CSP allows ${s} but no check uses it`);
+    assert.ok(s === "'self'" || [...hostsInChecks].some((h) => allows([s], h)), `the CSP allows ${s} but no check uses it`);
 });
 
 test("no referrer leaves the page, and no opener page can reach it to rewrite its hash", () => {
