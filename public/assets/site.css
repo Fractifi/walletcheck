@@ -278,3 +278,12 @@
   .kc-acts .btn { padding: 0 14px; }
   .kc-pill-go { display: inline-block; flex: none; }
 }
+
+/* Mobile hero (December 2026): more room above and below, content centered. */
+@media (max-width: 600px) {
+  .kc-hero { padding-top: 40px; padding-bottom: 72px; }
+  .kc-hero-in, .kc-head { align-items: center; text-align: center; }
+  .kc-hero .kc-manual, .kc-hero .kc-result, .kc-entry .field, .kc-entry .kc-detect { text-align: left; }
+  .kc-ticks { display: flex; justify-content: center; gap: 8px 16px; }
+  .kc-coins { justify-content: center; }
+}
