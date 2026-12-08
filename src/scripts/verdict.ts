@@ -70,7 +70,7 @@ const NEAR_SWITCH =
 const NEAR_INTENTS = "Tokens it holds inside NEAR Intents (near.com) follow the keys registered there, which this page does not read.";
 
 const NOT_NAMED = (curve: string) =>
-  `The 3 December warning named secp256k1 (the curve behind Bitcoin and Ethereum signatures) and the pairing curves BN254 and BLS12-381. ${curve} was not named. Whether a better attack on one elliptic curve carries over to another is not known, because nobody has published the attack. ${curve} is still an elliptic curve, and a large enough quantum computer could break it.`;
+  `The 3 December warning named secp256k1 (the curve behind Bitcoin and Ethereum signatures) and the pairing curves BN254 and BLS12-381. ${curve} was not named. Whether a better attack on one elliptic curve carries over to another is not known, because nobody has published the attack. ${curve.replace(/ \(.*/, "")} is built on an elliptic curve too, which a large enough quantum computer could break.`;
 
 // What a green result covers: this address, on the chain (or the two Bitcoin chains) looked up or
 // answered for. A signature with the same key for another coin makes it public too. An 0x lookup's
@@ -245,7 +245,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
                 "That is how Hedera works: the key is visible from the day the account is created.",
                 ...(obs
                   ? []
-                  : ["Your answer does not change that. Only an account created by a payment to an EVM address has no key until it first signs. Press Check to see which key this one uses: ECDSA keys are on the curve the 3 December warning named, Ed25519 keys are not."]),
+                  : ["Your answer does not change that. Only an account created by a payment to an EVM address has no key until it first signs. Press Check to see which key this one uses: ECDSA keys are on the curve the 3 December warning named; Ed25519 keys are on another elliptic curve."]),
               ]
             : d.chain === "near"
               ? [
@@ -254,7 +254,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
                   NEAR_INTENTS,
                   ...(obs
                     ? obs.curve === "Ed25519" ? [NOT_NAMED("Ed25519")] : []
-                    : ["Your answer does not change that. Press Check to see which kinds of key this account uses: secp256k1 keys are on the curve the 3 December warning named, Ed25519 keys are not, and ML-DSA-65 keys are post-quantum."]),
+                    : ["Your answer does not change that. Press Check to see which kinds of key this account uses: secp256k1 keys are on the curve the 3 December warning named, Ed25519 keys are on another elliptic curve, and ML-DSA-65 keys are post-quantum."]),
                 ]
             : [
                 d.chain === "tao"

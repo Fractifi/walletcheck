@@ -165,6 +165,7 @@ test("NEAR: a secp256k1 full-access key is exposed by design, Ed25519 public by 
   const ed = verdictFor(nearD, obs({ sent: true, curve: "Ed25519" }));
   assert.deepEqual([ed.tone, ed.flag], ["info", "Public by design"]);
   assert.match(ed.body.join(" "), /Ed25519 was not named/);
+  assert.match(ed.body.join(" "), /Ed25519 is built on an elliptic curve too, which a large enough quantum computer could break/);
   assert.match(ed.actions.join(" "), /post-quantum ML-DSA-65/);
   const pq = verdictFor(nearD, obs({ sent: true, curve: "ML-DSA-65" }));
   assert.deepEqual([pq.tone, pq.flag], ["ok", "Post-quantum"]);
