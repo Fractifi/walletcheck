@@ -46,7 +46,8 @@ test("tokens received on Hyperliquid do not count as exposure", async () => {
   stub({ "*.publicnode.com": rpc("0x0"), "api.hyperliquid.xyz": core("missing") });
   const o = await lookup(evm);
   assert.equal(o.sent, false);
-  assert.match(o.notes.join(" "), /NEAR Intents/, "signing on NEAR with the same key reveals it too");
+  // NEAR Intents is on the card for a lookup or an answer (verdict.ts leaks()); the note names the NEAR account.
+  assert.match(o.notes.join(" "), /a NEAR account at this same 0x address/, "sending on NEAR with the same key reveals it too");
 });
 
 test("a source that did not answer turns 'not exposed' into 'not sure'", async () => {
@@ -505,4 +506,22 @@ test("XRPL: a key is found by its hash where it signed, and Ed25519 only when ev
     assert.equal(none.sent, false);
     assert.match(none.notes.join(" "), /multi-signature signers leaves no history of its own/);
   }
+});
+
+test("TRON: a lookup reads sends only; the card carries the rest", async () => {
+  const t: Detected = { chain: "tron", kind: "account", label: "TRON", address: "TByCTtoVRLwQYdiaGwTocCjWLN6g3KHePD" };
+  stub({ "api.trongrid.io": () => json({ success: true, data: [] }) });
+  const o = await lookup(t);
+  // What the old notes said is on the card itself now, for a lookup or an answer (verdict.ts leaks() and scope()).
+  assert.deepEqual([o.sent, o.notes], [false, []]);
+  stub({ "api.trongrid.io": () => json({ success: true, data: [{}] }) });
+  assert.deepEqual(await lookup(t), { sent: true, notes: [], source: "Looked up just now on api.trongrid.io, from your browser." });
+});
+
+test("EVM: a green 0x result counts the chains it checked, names some it did not, NEAR, and near.com passkeys", async () => {
+  stub({ "*.publicnode.com": rpc("0x0"), "api.hyperliquid.xyz": core("missing") });
+  const notes = (await lookup(evm)).notes.join(" ");
+  assert.match(notes, new RegExp(`on the ${EVM_CHAINS.length} EVM chains we checked \\(listed under What we check\\)`));
+  assert.match(notes, /X Layer, ZKsync, Blast, Injective and others\) reveals the same key, and so does one from a NEAR account at this same 0x address/);
+  assert.match(notes, /created with a passkey has a 0x address too, but no Ethereum key, so this result says nothing about it\. Its passkey's public key \(P-256/);
 });

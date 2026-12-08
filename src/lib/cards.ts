@@ -23,7 +23,7 @@ const REACH: Partial<Record<ChainId, Status[]>> = {
   ton: ["key-public", "hidden"],
   hbar: ["exposed-by-design", "public-by-design", "hidden"],
   near: ["exposed-by-design", "public-by-design", "hidden", "post-quantum"],
-  sol: ["public-by-design"], xlm: ["public-by-design"], tao: ["public-by-design"], xmr: ["public-by-design"],
+  sol: ["public-by-design"], xlm: ["public-by-design"], xmr: ["public-by-design"],
 };
 
 export interface Card {

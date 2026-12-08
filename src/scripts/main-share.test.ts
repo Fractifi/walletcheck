@@ -59,6 +59,8 @@ test("a shared link fills in the address, says it came from a link, clears the a
   assert.equal(location.hash, "");
   assert.equal(calls.length, 0);
   assert.match(byId["kc-who"].textContent, /came from the link you opened/);
+  // A linked address is someone else's: no line about keeping it private.
+  assert.doesNotMatch(byId["kc-who"].textContent, /Keeping this/);
 });
 
 test("a link's address is someone else's: its card offers no share with that address, and no 'my wallet' card", async () => {

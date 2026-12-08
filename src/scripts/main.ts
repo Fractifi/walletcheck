@@ -96,7 +96,10 @@ function init() {
     const twin = (chain === "btc" || chain === "ltc") && (d.kind === "p2pkh" || d.kind === "p2wpkh");
     label.textContent = chain === d.chain ? d.label : `${CHAIN_NAMES[chain]} (same address format)`;
     who.textContent = (entered === null ? `${LINK_NOTE} ` : "") + (hosts.length
-      ? `Pressing Check asks ${list(hosts)} about this address${twin ? " and its other form (legacy or SegWit), which belongs to the same key" : ""}, straight from your browser. ${hosts.length > 1 ? "They see" : "It sees"} your IP address and the address. We never see the address.`
+      ? `Pressing Check asks ${list(hosts)} about this address${twin ? " and its other form (legacy or SegWit), which belongs to the same key" : ""}, straight from your browser. ${hosts.length > 1 ? "They see" : "It sees"} your IP address and the address. We never see the address.${
+          // Asking tells them the address exists; an address of the visitor's own kept private can avoid that.
+          entered === null ? "" : chain === "near" || chain === "hbar" ? " Keeping this account private? It can only be checked with a lookup." : " Keeping this address private? Answer one question instead."
+        }`
       : "This check needs no lookup. Nothing leaves this page.");
   };
 
