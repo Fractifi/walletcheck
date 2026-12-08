@@ -30,7 +30,7 @@ const IDS = [
   "kc-form", "kc-input", "kc-field", "kc-err", "kc-detect", "kc-label", "kc-note", "kc-alt", "kc-who", "kc-go",
   "kc-manual", "kc-manual-open", "kc-result", "kc-copy", "kc-status", "kc-clear", "kc-res-addr", "kc-flag",
   "kc-title", "kc-body", "kc-do", "kc-do-h", "kc-src", "kc-cta", "kc-next", "kc-share-x", "kc-share-addr",
-  "kc-share-addr-panel", "kc-share-addr-x", "kc-share-addr-warn", "kc-link-note", "kc-near-id",
+  "kc-share-addr-panel", "kc-share-addr-x", "kc-share-addr-warn", "kc-link-note", "kc-near-id", "kc-near-wrap",
 ];
 
 /** Builds the page's elements and browser globals; call before importing main.ts. */

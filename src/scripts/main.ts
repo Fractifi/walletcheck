@@ -74,13 +74,19 @@ function init() {
   // A 64-hex text that could be a NEAR implicit account ID, held after its private-key warning
   // until the visitor says it is one. Nothing is sent before that.
   const nearId = $<HTMLButtonElement>("kc-near-id");
+  const nearWrap = $("kc-near-wrap");
   if (nearId) nearId.textContent = NEAR_ID_BUTTON;
+  // The button and its row show and hide together: an empty row would still take a gap in the card.
+  const offerNear = (on: boolean) => {
+    if (nearId) nearId.hidden = !on;
+    if (nearWrap) nearWrap.hidden = !on;
+  };
   let implicitId = "";
   const refuse = (secret: Parameters<typeof secretVerdict>[0], raw: string) => {
     implicitId = secret === "hex64" ? (nearImplicit(raw) ?? "") : "";
     input.value = "";
     render(secretVerdict(secret, !!implicitId), "", true);
-    if (nearId) nearId.hidden = !implicitId;
+    offerNear(!!implicitId);
   };
   const shareAddrPanel = $("kc-share-addr-panel");
 
@@ -343,7 +349,7 @@ function init() {
   function render(v: Verdict, address: string, focus: boolean, chain?: Detected["chain"]) {
     // A screenshot of the card must not identify the address: only the chain and the last 4 characters.
     $("kc-res-addr")!.textContent = address || "Nothing was checked";
-    if (nearId) nearId.hidden = true;
+    offerNear(false);
     const flag = $("kc-flag")!;
     flag.className = `flag ${v.tone}`;
     flag.textContent = v.flag;

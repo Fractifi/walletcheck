@@ -37,7 +37,8 @@ export type Secret = "seed" | "private-key" | "extended-key" | "hex64";
  * NEAR lookup after its private-key warning; it never sends anything by itself.
  */
 export function nearImplicit(raw: string): string | null {
-  const s = raw.trim();
+  // Quotes, brackets, a trailing full stop or zero-width characters around it: as detect reads an address.
+  const s = normalize(raw);
   if (!/^[0-9a-f]{64}$/.test(s)) return null;
   const bytes = new Uint8Array(32);
   for (let i = 0; i < 32; i++) bytes[i] = parseInt(s.slice(2 * i, 2 * i + 2), 16);

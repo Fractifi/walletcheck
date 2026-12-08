@@ -1,7 +1,7 @@
 // node --test src/scripts/*.test.ts
 // A bare 64-hex text is refused as a possible private key, and nothing is sent. Only when it could
 // be a NEAR implicit account ID (lower case, a valid Ed25519 key) does the warning offer a lookup,
-// and only the visitor's press on that button sends it, to NEAR's RPC alone.
+// and only the visitor's press on that button sends it, to one NEAR RPC (rpc.mainnet.fastnear.com) alone.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setupDom } from "./test-dom.ts";
@@ -36,7 +36,16 @@ test("an ID that could be a NEAR implicit account: the private-key warning, noth
   assert.equal(input.value, "");
   assert.equal(calls.length, 0);
   assert.equal(button.hidden, false);
-  assert.match(byId["kc-body"].children.map((p: any) => p.textContent).join(" "), /press the button below: it sends the ID to rpc\.mainnet\.fastnear\.com/);
+  assert.match(byId["kc-body"].children.map((p: any) => p.textContent).join(" "), /press the button below: it sends the ID from your browser to rpc\.mainnet\.fastnear\.com, which sees your IP address/);
+  assert.equal(byId["kc-near-wrap"].hidden, false);
+  assert.match(button.textContent, /not a private key/);
+});
+
+test("pressing Check after the warning sends nothing, and the button is still offered", async () => {
+  byId["kc-form"].fire("submit");
+  await tick();
+  assert.equal(calls.length, 0);
+  assert.equal(button.hidden, false);
 });
 
 test("pressing it looks the account up on NEAR only, and the card says the first key is public but no longer in control", async () => {
@@ -51,6 +60,7 @@ test("pressing it looks the account up on NEAR only, and the card says the first
   assert.match(body, /implicit account: its ID is the Ed25519 public key/);
   assert.match(body, /no longer controls the account/);
   assert.equal(button.hidden, true);
+  assert.equal(byId["kc-near-wrap"].hidden, true);
   // A link must never carry a private key's shape.
   assert.equal(byId["kc-share-addr"].hidden, true);
 });
@@ -64,6 +74,28 @@ test("text that cannot be a NEAR account ID (off the curve, or upper case) gets 
     assert.match(byId["kc-body"].children.map((p: any) => p.textContent).join(" "), /This one cannot be looked up/);
     assert.equal(calls.length, 0);
   }
+});
+
+test("Clear drops the held ID: the button cannot look it up later", async () => {
+  await paste(IMPLICIT);
+  calls.length = 0;
+  byId["kc-clear"].fire("click");
+  button.fire("click");
+  await tick();
+  assert.equal(calls.length, 0);
+});
+
+test("a quoted ID is offered too, and only the ID is sent, once, however often the button is pressed", async () => {
+  await paste(`"${IMPLICIT}".`);
+  assert.equal(button.hidden, false);
+  calls.length = 0;
+  button.fire("click");
+  button.fire("click");
+  await tick();
+  await tick();
+  assert.ok(calls.length > 0);
+  assert.ok(calls.every((c) => c.body.params.account_id === IMPLICIT));
+  assert.equal(calls.filter((c) => c.body.params.request_type === "view_account").length, 1);
 });
 
 test("typing after the warning drops the held ID: the button cannot look it up later", async () => {
