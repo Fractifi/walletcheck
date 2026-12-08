@@ -440,7 +440,7 @@ async function xrpl(a: string): Promise<Observation> {
   if (XRPL_BLACKHOLES.has(a))
     return { sent: false, keyless: true, notes: ["This is a well-known black-hole address: its account ID was chosen, not derived from a key, so nobody holds a key for it."], source };
   const info = (await postJson(url, { method: "account_info", params: [{ account: a, ledger_index: "validated", api_version: 2, signer_lists: true }] })) as
-    { result: { error?: string; account_data?: { Sequence: number; Flags?: number; AMMID?: string; VaultID?: string; RegularKey?: string }; signer_lists?: XrplSignerList[] } };
+    { result: { error?: string; account_data?: { Sequence: number; Flags?: number; OwnerCount?: number; AMMID?: string; VaultID?: string; RegularKey?: string }; signer_lists?: XrplSignerList[] } };
   const res = info.result;
   if (res.error === "actMalformed") throw new LookupError("xrplcluster.com says the address is malformed");
   if (res.error && res.error !== "actNotFound") throw new LookupError(`xrplcluster.com answered ${res.error.slice(0, 30)}`);
@@ -471,7 +471,7 @@ async function xrpl(a: string): Promise<Observation> {
   // A regular key nobody holds: with the master key disabled and no signer list, only a delegate could sign.
   const hole = !!ad?.RegularKey && XRPL_BLACKHOLES.has(ad.RegularKey);
   if (disabled && !list && hole) {
-    const del = await delegates();
+    const del = ad?.OwnerCount === 0 ? { granted: [], settled: true } : await delegates();
     if (del.settled && !del.granted.length)
       return { sent: false, keyless: true, notes: ["It is blackholed: its master key is disabled, its regular key is an address nobody holds a key for, and it has no signer list or delegate, so no key can move what it holds."], source };
   }
@@ -528,7 +528,8 @@ async function xrpl(a: string): Promise<Observation> {
     r = await read(txs);
   }
   const unseen = () => (ad?.RegularKey && !hole && !r.regular) || (!disabled && !r.master) || signers.some((g) => !r.signedBy(g.account).length);
-  if (more && (r.used || movedOn) && unseen()) r = await read([...txs, ...(await page(20, undefined, false)).transactions!]);
+  const decided = () => !disabled && !!r.master && !r.master.toUpperCase().startsWith("ED");
+  if (more && (r.used || movedOn) && unseen() && !decided()) r = await read([...txs, ...(await page(20, undefined, false)).transactions!]);
   const fullHistory = (first.ledger_index_min ?? Infinity) <= 32570;
 
   if (res.error === "actNotFound") {
@@ -543,36 +544,34 @@ async function xrpl(a: string): Promise<Observation> {
   }
 
   // The keys that can sign for it now: its master key (unless disabled), its regular key, its signer
-  // list (by quorum) and its delegates. Red when the ones the page read are secp256k1 and can sign
-  // alone, or when the master key never signed in what it read (secp256k1 is XRPL's default); Ed25519
-  // only when every one was read and is Ed25519; otherwise the curve is not known here.
+  // list and its delegates. Red when the master key or regular key read is secp256k1, when the master
+  // key never signed in what was read (secp256k1 is XRPL's default), or when its signers were seen
+  // signing with secp256k1 keys that together meet its quorum (or a delegate with one). Ed25519 only
+  // for an account whose master and regular keys were read on Ed25519 and that has no signer list and
+  // no delegate: a signer's or delegate's other keys are not read here. Otherwise the curve is unknown.
   const ed = (pk: string) => pk.toUpperCase().startsWith("ED");
-  const curveOf = (pks: string[]) => (!pks.length ? undefined : pks.every(ed) ? "ed" : "secp");
   const notes: string[] = disabled ? ["Its master key is disabled."] : [];
   const open: string[] = [];
   const red = (key: Observation["xrplKey"], note?: string): Observation => ({ sent: true, notes: note ? [...notes, note] : notes, source, xrplKey: key });
-  if (!disabled && (!r.master || !ed(r.master))) return red("master");
+  const regularSecp = !!r.regular && !ed(r.regular);
+  if (!disabled && (!r.master || !ed(r.master))) return red("master", regularSecp ? "Its regular key, which signs for it too, is secp256k1." : undefined);
+  if (regularSecp) return red("regular", "Its regular key, which signs for it, is secp256k1.");
   if (hole) notes.push("Its regular key is an address nobody holds a key for.");
-  else if (ad?.RegularKey) {
-    if (!r.regular) open.push("Its regular key has not signed in the history this page read, so its curve is not known here.");
-    else if (!ed(r.regular)) return red("regular", "Its regular key, which signs for it, is secp256k1.");
-  }
-  if (list && !signers.length) open.push("It has a signer list this page could not read.");
+  else if (ad?.RegularKey && !r.regular) open.push("Its regular key has not signed in the history this page read, so its curve is not known here.");
   if (list) {
-    const by = signers.map((g) => ({ ...g, curve: curveOf(r.signedBy(g.account)) }));
-    const secpWeight = by.filter((g) => g.curve === "secp").reduce((sum, g) => sum + g.weight, 0);
-    if (secpWeight >= (list.SignerQuorum ?? 1)) return red("signers", "The secp256k1 keys in its signer list can sign for it together.");
-    if (by.some((g) => !g.curve)) open.push("Not every key in its signer list has signed in the history this page read, so their curves are not all known here.");
-    else if (secpWeight > 0) open.push("Some keys in its signer list are secp256k1, though not enough to sign for it alone.");
+    const secpWeight = signers.filter((g) => r.signedBy(g.account).some((pk) => !ed(pk))).reduce((sum, g) => sum + g.weight, 0);
+    if (secpWeight >= (list.SignerQuorum ?? 1)) return red("signers", "Its signers have signed with secp256k1 keys, enough together to meet its quorum.");
+    if (secpWeight > 0) open.push("Some of its signers have signed with secp256k1 keys, though not enough together to meet its quorum.");
+    open.push("A signer list can sign for it, and this page does not read every key its signers hold.");
   }
-  if (ad) {
+  // A delegate is charged to its owner's object count: an account that owns nothing has none.
+  const delegated = txs.some((t) => t.tx_json?.Account === a && !!t.tx_json?.Delegate);
+  if (ad && ad.OwnerCount !== 0 && (!open.length || delegated)) {
     const del = await delegates();
-    for (const d of del.granted) {
-      const c = curveOf(r.signedBy(d));
-      if (c === "secp") return red("delegate", "An account it lets sign for it (a delegate) signs with a secp256k1 key.");
-      if (!c) open.push("It lets another account (a delegate) sign some transactions for it, and that account has not signed for it in the history this page read.");
-    }
-    if (!del.settled) open.push("It owns more ledger objects than this page reads, so the page could not rule out a delegate that signs for it.");
+    if (del.granted.some((d) => r.signedBy(d).some((pk) => !ed(pk))))
+      return red("delegate", "An account it lets sign for it (a delegate) has signed with a secp256k1 key.");
+    if (del.granted.length) open.push("It lets other accounts (delegates) sign some transactions for it, and this page does not read every key they hold.");
+    else if (!del.settled) open.push("It owns more ledger objects than this page reads, so the page could not rule out a delegate that signs for it.");
   }
   if (open.length) return { sent: true, notes: [...notes, ...open], source, curve: "unknown" };
   return { sent: true, notes: [...notes, "The keys that sign for this account are Ed25519, not secp256k1."], source, curve: "Ed25519" };

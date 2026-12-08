@@ -83,7 +83,7 @@ function moveAdvice(d: Detected, xrplKey?: Observation["xrplKey"]): string {
         xrplKey === "regular" ? "replace its regular key with a new one that has never signed"
         : xrplKey === "signers" ? "replace the secp256k1 keys in its signer list with keys that have never signed"
         : xrplKey === "delegate" ? "remove a delegate's permission to sign for it"
-        : "switch to a new signing key (a regular key) and disable the exposed master key"
+        : "switch to a new signing key (a regular key that has never signed) and disable the exposed master key"
       }. Large holders can do that, or move to a new account that has never sent anything.`;
     case "avax-xp":
       return "When you next move these coins, send them to a new X- or P-Chain address in your own wallet and do not reuse this one.";

@@ -369,7 +369,7 @@ test("XRPL: a key is found by its hash where it signed, and Ed25519 only when ev
   const INNER = 0x40010000, DISABLED = 0x00100000;
   const tx = (as: string, pk: string, extra: object = {}) => ({ tx_json: { Account: as, SigningPubKey: pk, ...extra } });
   const created = (acct: string, seq: number) => ({ ...tx(F, SECPF, { Destination: acct }), meta: { AffectedNodes: [{ CreatedNode: { LedgerEntryType: "AccountRoot", NewFields: { Account: acct, Sequence: seq } } }] } });
-  type Opt = { seq?: number; flags?: number; regular?: string; latest?: unknown[]; signers?: unknown[]; delegates?: unknown[]; objPages?: number; objError?: boolean; missing?: boolean };
+  type Opt = { seq?: number; flags?: number; owners?: number; regular?: string; latest?: unknown[]; signers?: unknown[]; delegates?: unknown[]; objPages?: number; objError?: boolean; missing?: boolean };
   let limits: number[] = [], objCalls = 0;
   const run = async (who: string, pages: unknown[][], o: Opt = {}) => {
     limits = [];
@@ -379,7 +379,7 @@ test("XRPL: a key is found by its hash where it signed, and Ed25519 only when ev
       const p = b.params[0];
       if (b.method === "account_info")
         return json(o.missing ? { result: { error: "actNotFound" } }
-          : { result: { account_data: { Sequence: o.seq ?? 5, Flags: o.flags ?? 0, ...(o.regular ? { RegularKey: o.regular } : {}) }, signer_lists: o.signers ?? [] } });
+          : { result: { account_data: { Sequence: o.seq ?? 5, Flags: o.flags ?? 0, OwnerCount: o.owners, ...(o.regular ? { RegularKey: o.regular } : {}) }, signer_lists: o.signers ?? [] } });
       if (b.method === "account_objects")
         return objCalls++, json(o.objError ? { result: { error: "tooBusy" } } : { result: { account_objects: o.delegates ?? [], ...(objPages-- > 0 ? { marker: "m" } : {}) } });
       limits.push(p.limit);
@@ -396,23 +396,42 @@ test("XRPL: a key is found by its hash where it signed, and Ed25519 only when ev
   assert.equal(await curve(M, [[tx(M, SECPM)]]), undefined);
   // A regular key that signed: its curve counts; one that never signed leaves the curve unknown.
   assert.equal(await key(A, [[tx(A, EDA), tx(A, SECPR)]], { regular: RS }), "regular");
+  // Both keys secp256k1: the master decides the advice, and the regular key is named too.
+  const both = await run(M, [[tx(M, SECPM), tx(M, SECPR)]], { regular: RS });
+  assert.deepEqual([both.xrplKey, both.notes], ["master", ["Its regular key, which signs for it too, is secp256k1."]]);
+  // A secp256k1 master read on the first page decides: no further read for the unread regular key.
+  await run(M, [[tx(M, SECPM)], [tx(M, SECPM)]], { regular: RE });
+  assert.deepEqual(limits, [20]);
   assert.equal(await curve(A, [[tx(A, EDA), tx(A, EDR)]], { regular: RE }), "Ed25519");
   assert.equal(await curve(A, [[tx(A, EDA)]], { regular: RE }), "unknown");
   // ...unless it signed among the latest entries, read when the oldest did not settle it.
   assert.equal(await key(A, [[tx(A, EDA)], [tx(A, EDA)]], { regular: RS, latest: [tx(A, SECPR)] }), "regular");
   assert.equal(await curve(A, [[tx(A, EDA)], [tx(A, EDA)]], { regular: RE, latest: [tx(A, EDR)] }), "Ed25519");
-  // A signer list counts by its quorum, with the keys its signers signed this account's transactions with.
+  // A signer list: red when its signers were seen signing with secp256k1 keys that meet its quorum;
+  // never Ed25519, since a signer's other keys are not read; secp256k1 signers below quorum are named.
   assert.equal(await curve(A, [[tx(A, EDA)]], { signers: list }), "unknown");
   assert.equal(await key(A, [[tx(A, EDA), multi(SECP1, SECP2)]], { signers: list }), "signers");
-  assert.equal(await curve(A, [[tx(A, EDA), multi(SECP1, ED2)]], { signers: list }), "unknown");
-  assert.equal(await curve(A, [[tx(A, EDA), multi(ED1, ED2)]], { signers: list }), "Ed25519");
+  assert.equal(await curve(A, [[tx(A, EDA), multi(ED1, ED2)]], { signers: list }), "unknown");
   assert.equal(await curve(A, [[tx(A, EDA)]], { signers: [{}] }), "unknown");
+  for (const pages of [[[tx(A, EDA), multi(SECP1, ED2)]], [[tx(A, EDA), tx(A, "", { Signers: [{ Signer: { Account: S1, SigningPubKey: SECP1 } }] })]]]) {
+    const some = await run(A, pages, { signers: list });
+    assert.equal(some.curve, "unknown");
+    assert.match(some.notes.join(" "), /Some of its signers have signed with secp256k1 keys/);
+  }
   // A key that signed before and can no longer (a removed regular key) does not decide.
   assert.equal(await curve(A, [[tx(A, EDA), tx(A, SECPR)]]), "Ed25519");
   // Delegates it granted; a grant to it (it is someone's delegate) is no other key for it.
   assert.equal(await curve(A, [[tx(A, EDA)]], { delegates: [{ Account: A, Authorize: B }] }), "unknown");
   assert.equal(await key(A, [[tx(A, EDA), tx(A, SECPF, { Delegate: F })]], { delegates: [{ Account: A, Authorize: F }] }), "delegate");
-  assert.equal(await curve(A, [[tx(A, EDA), tx(A, EDR, { Delegate: RE })]], { delegates: [{ Account: A, Authorize: RE }] }), "Ed25519");
+  const twoDelegates = await run(A, [[tx(A, EDA), tx(A, EDR, { Delegate: RE })]], { delegates: [{ Account: A, Authorize: RE }, { Account: A, Authorize: B }] });
+  assert.equal(twoDelegates.curve, "unknown");
+  assert.equal(twoDelegates.notes.filter((n) => /delegates/.test(n)).length, 1, "one note for all delegates");
+  // An account that owns nothing has no delegate: no scan.
+  assert.equal(await curve(A, [[tx(A, EDA)]], { owners: 0, objPages: 9 }), "Ed25519");
+  assert.equal(objCalls, 0);
+  // Already unknown, with no transaction a delegate signed for it: no scan.
+  await run(A, [[tx(A, EDA)]], { signers: list });
+  assert.equal(objCalls, 0);
   assert.equal(await curve(A, [[tx(A, EDA)]], { delegates: [{ Account: B, Authorize: A }] }), "Ed25519");
   assert.equal(await curve(M, [[tx(M, SECPM), tx(M, EDR)]], { flags: DISABLED, regular: RE, delegates: [{ Account: B, Authorize: M }] }), "Ed25519");
   // A signer's key counts wherever it signed: it can sign for this account with any key of its own.
@@ -430,6 +449,9 @@ test("XRPL: a key is found by its hash where it signed, and Ed25519 only when ev
   assert.equal((await run(BLACKHOLE, [[tx(A, EDA, { RegularKey: BLACKHOLE })]])).keyless, true);
   assert.equal((await run(M, [[tx(M, SECPM)]], { flags: DISABLED, regular: BLACKHOLE })).keyless, true);
   assert.notEqual((await run(M, [[tx(M, SECPM)]], { flags: DISABLED, regular: BLACKHOLE, delegates: [{ Account: M, Authorize: B }] })).keyless, true);
+  // An account that owns nothing has no delegate: keyless at once, however crowded its directory.
+  assert.equal((await run(M, [[tx(M, SECPM)]], { flags: DISABLED, regular: BLACKHOLE, owners: 0, objPages: 9 })).keyless, true);
+  assert.equal(objCalls, 0);
   const crowded = await run(M, [[tx(M, SECPM)]], { flags: DISABLED, regular: BLACKHOLE, objPages: 9 });
   assert.deepEqual([crowded.keyless, crowded.curve], [undefined, "unknown"]);
   assert.match(crowded.notes.join(" "), /nobody holds a key for.*could not rule out a delegate/);
