@@ -360,6 +360,10 @@ function init() {
     $("kc-body")!.replaceChildren(...v.body.map((t) => Object.assign(document.createElement("p"), { textContent: t })));
     $("kc-do")!.replaceChildren(...v.actions.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
     $("kc-do-h")!.hidden = !v.actions.length;
+    $("kc-more")!.hidden = !v.link;
+    const more = $("kc-more-a") as HTMLAnchorElement;
+    more.href = v.link?.href ?? "/";
+    more.textContent = v.link?.text ?? "";
     $("kc-src")!.textContent = v.source ?? "";
     // The offer sits under a real result: not under a refused secret, and not between a card and its question.
     $("kc-cta")!.hidden = !address || !!v.ask || v.flag === "No account";

@@ -1,0 +1,137 @@
+---
+// The Canton post-quantum proof of concept, on its own page. Every figure below is from the run's
+// receipts of 8 December 2026; the run's files and write-up are in the PoC repository (POC_REPO).
+// ASSUMED: the share image is the wallet check's own card, so ogAlt describes that card.
+import Layout from '../layouts/Layout.astro';
+
+const title = 'Canton with ML-DSA-65 signing: a proof of concept | Greywick Digital';
+const description = 'A Greywick Digital proof of concept: a private Canton 3.8.0 test network whose nodes sign only with ML-DSA-65, using its experimental post-quantum setting.';
+const ogAlt = 'Is your public key already on-chain? A free address check by Greywick Digital for the 50 largest coins. It runs in your browser and never stores your address.';
+const BOOKING_URL = 'https://cal.com/greywick.digital/30min';
+const SERVICE_URL = 'https://greywick.digital/post-quantum';
+// Read on 8 December 2026: Table 2 gives ML-DSA-65's 1,952-byte public key and 3,309-byte signature.
+const FIPS_204 = 'https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.204.pdf';
+const CANTON_380 = 'https://github.com/digital-asset/canton/releases/tag/v3.8.0';
+const CANTON_380_SHA256 = '31905988ae3d3470ee0412ee912a03a78c72236737f925d08c401cc342e040c7';
+const POC_REPO = 'https://github.com/Fractifi/canton-pqc-poc';
+const STEPS = [
+  {
+    step: "Start a participant, a sequencer and a mediator. All nine of their signing keys are ML-DSA-65, and each node's self-signed namespace root certificate carries a 3,309-byte ML-DSA-65 signature.",
+    refs: ['122098e24072bb8e407b37eca6d493378c20d94f27cb7634379f380da10bed29292a', '12208684a1809171b36df8c387f33f221480a522b9bcaedf6df18eb2d4ca4dbac93b', '12205f1a6c77f73479d2a008972300353f099224c0876c4126991a0e0562165306ba'],
+    kind: 'Namespace root certificate hashes, serial 1 each',
+    time: '11:24:09',
+  },
+  {
+    step: "Allocate the party pq-demo on the participant, under its ML-DSA-65 namespace key.",
+    refs: ['12207128ac4b96da541b4ff6e55d37e0dfc5918537d5dd46659ddd2e95a90ecc64ba'],
+    kind: 'Party-to-participant hash, serial 1',
+    time: '11:24:10',
+  },
+  {
+    step: "Create one Daml contract (Canton's built-in Ping) as pq-demo. The participant's confirmation and the mediator's verdict each carry a 3,309-byte ML-DSA-65 signature.",
+    refs: ['12208c6122370a44f68f839b2518c722237f218f9a7a1c9f3ec9f3a893630a48edd2'],
+    kind: 'Update ID',
+    time: '11:24:12',
+  },
+];
+---
+
+<Layout title={title} description={description} ogAlt={ogAlt} path="/canton-pq">
+<main class="as-main" id="main">
+
+  <section class="page kc-top">
+    <div class="dots dots--hero" aria-hidden="true"><div class="dots-i"></div></div>
+    <div class="page-col">
+      <div class="page-head page-head--wide">
+        <p class="tag">Proof of concept</p>
+        <h1 class="h1">Proof of concept: a Canton network that signs only with post-quantum keys.</h1>
+        <p class="lede">Canton already ships with ML-DSA-65, a post-quantum signature scheme. We turned it on and ran a Canton network whose nodes sign only with ML-DSA-65, from their first keys to a committed transaction.</p>
+        <p class="kc-why"><strong>This is a proof of concept.</strong> It ran on a private test network with Canton 3.8.0's experimental ML-DSA-65 setting, not on Canton Network MainNet or the Global Synchronizer, with test keys only and no real funds.</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="divider" aria-hidden="true"><div class="endline"><span><i></i></span><span><i></i></span></div></div>
+
+  <section class="sec" id="canton-pq" data-accent="blue">
+    <div class="wrap">
+      <div class="head head--wide">
+        <p class="tag" data-rv>What we ran</p>
+        <div class="head-txt" data-rv>
+          <h2 class="h2">Post-quantum signatures, from first keys to a committed transaction.</h2>
+        </div>
+      </div>
+      <div class="kc-prose" data-rv>
+        <p>Canton ships with ML-DSA-65, the post-quantum signature scheme NIST standardized in <a class="link-u" href={FIPS_204} target="_blank" rel="noopener noreferrer">FIPS 204</a>. In Canton 3.7.3 and 3.8.0 it is an experimental crypto scheme on the stable protocol: a node makes it available with <code>crypto.enable-experimental = true</code> and selects it under <code>crypto.signing.keys</code> and <code>crypto.signing.algorithms</code>, and a synchronizer whose members all support it can require it.</p>
+        <p>On 8 December 2026 we ran Canton 3.8.0 on the stable protocol (version 38) as a private, in-memory test network on one machine, with an ML-DSA-65-only signing profile: the synchronizer accepts no other signing key or algorithm. Its participant, sequencer and mediator signed with ML-DSA-65 keys, a party was allocated under the participant's ML-DSA-65 namespace key, and a contract created as that party was committed. We measured ML-DSA-65 signatures on the three nodes' namespace root certificates, on the participant's confirmation and on the mediator's verdict.</p>
+        <p>This proof of concept covers signing. Encryption of transaction data kept Canton's classical defaults, the nodes talked only over loopback, and we measured neither.</p>
+        <p>Why it matters: most Canton keys today are Ed25519 or P-256, elliptic curves that a large enough quantum computer could break, and every member of a synchronizer can read a party's public keys in its topology.</p>
+      </div>
+      <div class="tbl-wrap" data-rv>
+        <table class="tbl">
+          <caption class="micro">Raw sizes from RFC 8032 and FIPS 204 (Table 2). Stored keys (SPKI, the raw key with its encoding header) and signatures as Canton reported them in this proof of concept and in an Ed25519 control run the same day.</caption>
+          <thead><tr><th scope="col"></th><th scope="col">Ed25519 (today's default)</th><th scope="col">ML-DSA-65 (this network)</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Public key, raw</th><td>32 bytes</td><td>1,952 bytes</td></tr>
+            <tr><th scope="row">Public key, as Canton stores it</th><td>44 bytes</td><td>1,974 bytes</td></tr>
+            <tr><th scope="row">Signature</th><td>64 bytes</td><td>3,309 bytes</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="tbl-wrap" data-rv>
+        <table class="tbl">
+          <caption class="micro">Each step on 8 December 2026, with the UTC time we read it back (steps 1 and 3) or it took effect (step 2). A new run makes fresh keys, so its hashes differ.</caption>
+          <thead><tr><th scope="col">Step</th><th scope="col">Reference</th><th scope="col">Time (UTC)</th></tr></thead>
+          <tbody>
+            {STEPS.map((s, i) => (
+              <tr><th scope="row">{i + 1}. {s.step}</th><td class="mono"><span class="micro">{s.kind}</span>{s.refs.map((r) => <><br />{r}</>)}</td><td>{s.time}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="reproduce" data-accent="cyan">
+    <div class="wrap">
+      <div class="head head--wide">
+        <p class="tag" data-rv>Reproduce it</p>
+        <div class="head-txt" data-rv>
+          <h2 class="h2">Run it yourself.</h2>
+        </div>
+      </div>
+      <div class="kc-prose" data-rv>
+        <p>Canton keys are not on any public explorer, so instead of a link to one, here is the run itself. <a class="link-u" href={POC_REPO} target="_blank" rel="noopener noreferrer">The PoC repository</a> holds its three files (<code>canton.conf</code>, <code>proof.canton</code> and <code>run.sh</code>) and the full write-up. On Linux with Java 21, Bash and GNU coreutils, download <code>canton-open-source-3.8.0.tar.gz</code> from the <a class="link-u" href={CANTON_380} target="_blank" rel="noopener noreferrer">Canton 3.8.0 release</a> and run <code>bash run.sh canton-open-source-3.8.0.tar.gz</code>.</p>
+        <p>The script refuses any archive whose SHA-256 is not <code class="mono kc-hash">{CANTON_380_SHA256}</code>. It listens only on your own machine (loopback), makes fresh keys on every run, deletes its temporary files when it exits, and prints each key, hash and signature size it checked.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="road" data-accent="violet">
+    <div class="wrap">
+      <div class="head head--wide">
+        <p class="tag" data-rv>Road to MainNet</p>
+        <div class="head-txt" data-rv>
+          <h2 class="h2">What comes next.</h2>
+        </div>
+      </div>
+      <div class="kc-prose" data-rv>
+        <ul class="bullets kc-list">
+          <li>Canton taking ML-DSA-65 out of experimental status, and enabling it on the Global Synchronizer.</li>
+          <li>ML-DSA-65 for externally signed parties, so wallets that hold their own keys can use it too. Canton 3.8.0's Ledger API takes only Ed25519 and ECDSA signatures from external signers: it refused an ML-DSA-65-signed external party in our run, and interactive submission uses the same check.</li>
+          <li>A move path for existing parties. A party's ID is bound to its namespace root key, which Canton cannot retire while keeping the ID, so to leave classical keys behind, an existing party moves its assets to a new party created with ML-DSA-65 keys.</li>
+          <li>Post-quantum encryption, such as ML-KEM, for transaction data and for the network's transport.</li>
+        </ul>
+        <p><a class="link-u" href={POC_REPO} target="_blank" rel="noopener noreferrer">Read the full write-up</a></p>
+        <div class="kc-cta-btns">
+          <a class="btn btn-primary" href={BOOKING_URL} target="_blank" rel="noopener noreferrer">Book a free security evaluation</a>
+          <a class="btn btn-secondary" href={SERVICE_URL} target="_blank" rel="noopener">Our post-quantum migration service</a>
+        </div>
+        <p><a class="link-u" href="/">Check whether your own wallet's public key is already on-chain</a></p>
+      </div>
+      <p class="tbl-note">Information only, not financial or legal advice. Results from a private test network, not from any live network.</p>
+    </div>
+  </section>
+
+</main>
+</Layout>

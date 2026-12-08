@@ -18,6 +18,8 @@ export interface Verdict {
   title: string;
   body: string[];
   actions: string[];
+  /** One link to a page of this site, under the advice. */
+  link?: { text: string; href: string };
   /** Addresses the visitor should check next (a smart contract wallet's owners). */
   next?: string[];
   /** Open the one-question fallback with this verdict. */
@@ -178,6 +180,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         "Most Canton keys are Ed25519 or P-256, which the 3 December warning did not name. A node that chose secp256k1 keys is on the curve it did name.",
       ],
       actions: ["Ask your validator or wallet provider which key type your party uses and how they would rotate it.", CALM],
+      link: { text: "See our post-quantum PoC", href: "/canton-pq" },
       source
     };
   if (d.chain === "zec" && mode === "special")
