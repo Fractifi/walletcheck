@@ -30,3 +30,9 @@ test("every host the checks call is allowed, and nothing else is", () => {
   for (const s of connect)
     assert.ok([...hostsInChecks].some((h) => allows([s], h)), `the CSP allows ${s} but no check uses it`);
 });
+
+test("no referrer leaves the page, and no opener page can reach it to rewrite its hash", () => {
+  const header = (k: string) => rule?.headers.find((h: { key: string }) => h.key === k)?.value;
+  assert.equal(header("Referrer-Policy"), "no-referrer");
+  assert.equal(header("Cross-Origin-Opener-Policy"), "same-origin");
+});

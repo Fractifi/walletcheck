@@ -85,7 +85,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
             <button class="btn-link" type="button" id="kc-clear">Check another address</button>
           </div>
           <div class="kc-share-addr" id="kc-share-addr-panel" hidden>
-            <p id="kc-share-addr-warn">Opening X sends your address to X, even if you do not post, and posting makes it public. Anyone can then link it to you, and scammers look for people with exposed keys. Our servers still never see it: in the link it sits after the #, which browsers do not send to this site.</p>
+            <p id="kc-share-addr-warn" tabindex="-1">Opening X sends your address to X, even if you do not post, and posting makes it public. Anyone can then link it to you, and scammers look for people with exposed keys. Our servers still never see it: in the link it sits after the #, which browsers do not send to this site.</p>
             <a class="btn btn-secondary" id="kc-share-addr-x" href="#" target="_blank" rel="noopener noreferrer" aria-describedby="kc-share-addr-warn">Post on X with my address</a>
           </div>
         </div>
@@ -115,14 +115,10 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
         </div>
       </div>
       <div class="kc-prose" data-rv>
-        <p>On 3 December 2026, Ethereum researcher Justin Drake <a class="link-u" href={DRAKE_1} target="_blank" rel="noopener noreferrer">wrote</a> that an improved classical attack had been found on elliptic curve discrete log, the math behind Bitcoin and Ethereum signatures. He named secp256k1, the curve both use, and said the pairing curves BN254 and BLS12-381 are even more exposed.</p>
-        <blockquote>
-          <p>&ldquo;If you hold less than $10M in assets, no action is currently required. Sit tight, and do not fall for scams.&rdquo;</p>
-          <cite>Justin Drake, 3 December 2026</cite>
-        </blockquote>
+        <p>On 3 December 2026, Ethereum researcher Justin Drake <a class="link-u" href={DRAKE_1} target="_blank" rel="noopener noreferrer">wrote</a> that an improved classical attack had been found on elliptic curve discrete log, the math behind Bitcoin and Ethereum signatures. He named secp256k1, the curve both use, and said the pairing curves BN254 and BLS12-381 are even more exposed. For holdings under $10M he said no action is currently required. He is not affiliated with Greywick Digital and has not reviewed this page.</p>
         <p>Most addresses hide their public key behind a hash until they first send coins. Some show it from the start. An attacker can only start from a key that is public, so that is the line this page checks. About 6 million bitcoin, 30% of supply, already sat in outputs with a visible key in May 2026, by <a class="link-u" href={GLASSNODE} target="_blank" rel="noopener noreferrer">Glassnode's count</a>.</p>
-        <p>Nothing has been shown in public. The attack is unpublished, and Drake calls his estimate of its cost a speculative best guess. On 5 December, <a class="link-u" href={LABS} target="_blank" rel="noopener noreferrer">Anthropic and OpenAI said</a> their researchers had found weaknesses in some of the cryptography that protects the internet, that these are not an immediate threat to the public, and that they are not publishing their methods. They named no curve.</p>
-        <p>For people holding coins for others, or holding a lot, Drake's advice is different: stop exposing keys, use a fresh address for every spend, and move within weeks. He suggests 8 to 12.</p>
+        <p>Nothing has been shown in public. The attack is unpublished, and its author calls his estimate of its cost a speculative best guess. On 5 December, <a class="link-u" href={LABS} target="_blank" rel="noopener noreferrer">Anthropic and OpenAI said</a> their researchers had found weaknesses in some of the cryptography that protects the internet, that these are not an immediate threat to the public, and that they are not publishing their methods. They named no curve.</p>
+        <p>For people holding coins for others, or holding a lot, the advice is different: stop exposing keys, use a fresh address for every spend, and move within weeks. He suggests 8 to 12.</p>
         <p>The full timeline, from the US agencies' call on 2 December to the Ethereum Foundation's warning on 6 December, is on <a class="link-u" href={PQ_URL} target="_blank" rel="noopener">our post-quantum migration page</a>.</p>
       </div>
     </div>
@@ -143,7 +139,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
           <cite>Ethereum Foundation, 6 December 2026</cite>
         </blockquote>
         <ul class="bullets kc-list">
-          <li>Withdraw to a wallet you control, with a fresh address for each withdrawal, as <a class="link-u" href={DRAKE_2} target="_blank" rel="noopener noreferrer">Drake advises</a>.</li>
+          <li>Withdraw to a wallet you control, with a fresh address for each withdrawal, as <a class="link-u" href={DRAKE_2} target="_blank" rel="noopener noreferrer">advised on 6 December</a>.</li>
           <li>Find the Tornado Cash interface through several current project channels yourself. We link to none, because fake ones are circulating.</li>
           <li>RAILGUN and Privacy Pools also use BN254 and have said there is no rush. Follow their own announcements.</li>
           <li>This page cannot see what you hold in a pool: your note, not your address, controls a deposit.</li>
@@ -184,7 +180,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
       </div>
       <div class="kc-prose" data-rv>
         <ul class="bullets kc-list">
-          <li>The check runs in your browser. Your address is never sent to our servers and never saved by us. It goes into a link only if you choose Share with my address, which sends it to X. In that link it sits after the #, so our servers still never see it, though a browser that opens the link keeps it in its history. Like any website, our host logs your IP address when this page loads.</li>
+          <li>The check runs in your browser. Your address is never sent to our servers and never saved by us. It goes into a link only if you choose Share with my address and then open X, which sends it to X. In that link it sits after the #, so our servers still never see it, though a browser that opens the link keeps it in its history. Like any website, our host logs your IP address when this page loads.</li>
           <li>To look an address up, your browser asks public block explorers directly: one or two services, which the page names before you press the button. They see your IP address and the address, as they would if you visited them yourself. Use a VPN or Tor if that matters to you.</li>
           <li>This page loads no analytics, no advertising pixel and no tracker, and sets no cookies. Its Content-Security-Policy header lets your browser connect only to the explorers it names. You can read that header in your browser's developer tools.</li>
           <li>Rather not ask any explorer? Use <em>Answer one question instead</em>. The answer is worked out on this page.</li>
@@ -223,7 +219,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
       <div class="acc" data-rv>
         <details name="faq" open>
           <summary><h3 class="h6">Does an exposed key mean my coins are at risk today?</h3></summary>
-          <p>Not on what is public. No attack has been published, and Drake calls his own numbers speculative: one scenario he floated would cut secp256k1 to about 85 bits of security, and a worse one is possible. His conclusion is that cracking a key has gone from physically impossible to very expensive, so the largest holdings are the likely targets. For holdings under $10M, his advice is that no action is currently required.</p>
+          <p>Not on what is public. No attack has been published, and its author calls his own numbers speculative: one scenario he floated would cut secp256k1 to about 85 bits of security, and a worse one is possible. His conclusion is that cracking a key has gone from physically impossible to very expensive, so the largest holdings are the likely targets. For holdings under $10M, his advice is that no action is currently required.</p>
         </details>
         <details name="faq">
           <summary><h3 class="h6">Why does sending coins reveal the key?</h3></summary>
@@ -246,7 +242,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
           <p>Greywick Digital builds tokenization engines on Canton Network. We made this check because people deserve a calm answer to whether they are affected, from a tool built to need as little trust as possible: it stores nothing, sends your address only to the explorers it names, and runs in your browser, from <a href={REPO} rel="noopener">source code anyone can read</a>.</p>
         </details>
       </div>
-      <p class="tbl-note">Information only, not financial or legal advice. The steps on this page follow the public guidance of Justin Drake and the Ethereum Foundation. The check cannot see keys revealed off-chain: in signed messages, through an extended public key shared with an app, or on chains it does not check.</p>
+      <p class="tbl-note">Information only, not financial or legal advice. The steps on this page follow the public guidance of Justin Drake and the Ethereum Foundation, neither of which is affiliated with Greywick Digital or has reviewed this page. The check cannot see keys revealed off-chain: in signed messages, through an extended public key shared with an app, or on chains it does not check.</p>
     </div>
   </section>
 

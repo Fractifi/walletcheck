@@ -53,6 +53,8 @@ function init() {
   // The address the visitor gave, as they gave it; null while the field holds a shared link's.
   // Only the card for this address may be shared (an owner's card shows a different one).
   let entered: string | null = "";
+  // The address a shared link brought in: it stays someone else's until the field holds another.
+  let linkAddr = "";
   const ownForm = (raw: string, address: string) => (raw.trim().toLowerCase() === address.toLowerCase() ? raw.trim() : address);
   const shareAddr = $<HTMLButtonElement>("kc-share-addr");
   const shareAddrPanel = $("kc-share-addr-panel");
@@ -81,9 +83,9 @@ function init() {
     const hosts = providersFor({ ...d, chain });
     const twin = (chain === "btc" || chain === "ltc") && (d.kind === "p2pkh" || d.kind === "p2wpkh");
     label.textContent = chain === d.chain ? d.label : `${CHAIN_NAMES[chain]} (same address format)`;
-    who.textContent = hosts.length
+    who.textContent = (entered === null ? `${LINK_NOTE} ` : "") + (hosts.length
       ? `Pressing Check asks ${list(hosts)} about this address${twin ? " and its other form (legacy or SegWit), which belongs to the same key" : ""}, straight from your browser. ${hosts.length > 1 ? "They see" : "It sees"} your IP address and the address. We never see the address.`
-      : "This check needs no lookup. Nothing leaves this page.";
+      : "This check needs no lookup. Nothing leaves this page.");
   };
 
   const describe = (d: Detected) => {
@@ -140,7 +142,8 @@ function init() {
     who.textContent = "";
     if (d.ok) {
       current = d.found;
-      entered = ownForm(input.value, d.found.address);
+      if (d.found.address !== linkAddr) linkAddr = "";
+      entered = linkAddr ? null : ownForm(input.value, d.found.address);
       describe(d.found);
     } else if ("secret" in d) {
       input.value = "";
@@ -235,6 +238,7 @@ function init() {
     if (copy) copy.textContent = "Copy link";
     shown = "";
     entered = "";
+    linkAddr = "";
     input.focus();
   });
 
@@ -242,8 +246,9 @@ function init() {
     if (!shareAddrPanel) return;
     shareAddrPanel.hidden = !shareAddrPanel.hidden;
     shareAddr.setAttribute("aria-expanded", String(!shareAddrPanel.hidden));
-    // The panel sits after "Check another address": take keyboard focus straight to its link.
-    if (!shareAddrPanel.hidden) $("kc-share-addr-x")?.focus();
+    // The panel sits after "Check another address": take focus to its warning, not to the send link,
+    // so a repeated Enter cannot open X before the warning is read.
+    if (!shareAddrPanel.hidden) $("kc-share-addr-warn")?.focus();
   });
 
   // A shared link carries an address after the # (never sent to a server). Fill it in, name the
@@ -257,22 +262,17 @@ function init() {
     }
     // The skip link's #main and any other in-page anchor are not addresses.
     if (!raw || document.getElementById(raw)) return;
-    // Only an address enters the field. A secret in a link is dropped unseen, with no warning card
-    // a stranger could use as a prop; anything else (a stale anchor) is left alone.
+    history.replaceState(null, "", location.pathname + location.search);
+    // Only an address, and nothing but the address, enters the field: a secret, or text riding
+    // after one ("?Import this phrase..."), is dropped unseen, with no card a stranger could use.
     const d = raw.length <= 1100 ? await detect(raw) : null;
-    if (!d?.ok) {
-      if (d && "secret" in d) {
-        history.replaceState(null, "", location.pathname + location.search);
-        showError(LINK_IGNORED);
-      }
+    if (!d?.ok || raw.toLowerCase() !== d.found.address.toLowerCase()) {
+      showError(LINK_IGNORED);
       return;
     }
-    history.replaceState(null, "", location.pathname + location.search);
+    linkAddr = d.found.address;
     input.value = raw;
     await onInput(true);
-    if (current?.address !== d.found.address) return;
-    entered = null;
-    who.textContent = `${LINK_NOTE} ${who.textContent}`;
   };
   window.addEventListener("hashchange", () => void openShared());
   void openShared();
@@ -337,7 +337,8 @@ function init() {
     // on a card that says something plain; never for a shape a private key shares (0x + 64 hex);
     // never for a chain picked under "Also valid on", which the link cannot carry.
     const own = entered && shown.toLowerCase() === entered.toLowerCase() ? entered : "";
-    const plain = /^(Exposed|Not exposed|Public by design)/.test(v.flag);
+    // `focus` is false only for an answered card: it rests on the visitor's word, so no share.
+    const plain = focus && /^(Exposed|Not exposed|Public by design)/.test(v.flag);
     const withAddr = address && own && plain && !HEX64.test(own) && (!chosen || chosen === current?.chain) ? own : "";
     if (shareAddr) shareAddr.hidden = !withAddr;
     if (shareAddrPanel) shareAddrPanel.hidden = true;

@@ -27,25 +27,22 @@ export interface Verdict {
 }
 
 const CALM =
-  "Justin Drake, who raised the alarm, says that if you hold less than $10M in assets, no action is currently required. Do not panic, do not rush, and do not fall for scams.";
+  "The researcher who raised the alarm, Justin Drake (not affiliated with Greywick Digital), says that if you hold less than $10M in assets, no action is currently required. Do not panic, do not rush, and do not fall for scams.";
 const BIG =
-  "If you hold more than $10M, or hold coins for other people, plan to move to fresh addresses within weeks (Drake suggests 8 to 12), and from then on use a new address every time you spend, so no key that guards a balance is public.";
+  "If you hold more than $10M, or hold coins for other people, plan to move to fresh addresses within weeks (the warning suggests 8 to 12), and from then on use a new address every time you spend, so no key that guards a balance is public.";
 const SCAM = "Nobody needs your recovery phrase to protect your coins. Any site, message, letter or person asking for it is stealing. Type it only into your own wallet app, and only to restore it.";
 /**
  * The opt-in share that carries the poster's address (after the #, so it never reaches a server).
  * The address is in the post anyway, so the text may say what anyone can check from it.
  */
 export function shareAddrText(v: Verdict): string {
-  // An answered card rests on the poster's word, not on a lookup: say nothing about the result.
-  const line = v.title.startsWith("From your answer")
-    ? "I checked whether my wallet's public key is already on-chain."
+  const line = v.flag.endsWith("by design")
+    ? "My address shows its public key by design."
     : v.flag.startsWith("Exposed")
     ? "My address has an exposed public key, like most wallets that have ever sent a payment."
     : v.flag === "Not exposed"
-      ? "No transaction from my address has shown its public key so far."
-      : v.flag === "Public by design"
-        ? "My address shows its public key by design."
-        : "I checked whether my wallet's public key is already on-chain.";
+      ? "No transaction this page could find has shown my address's public key."
+      : "I checked whether my wallet's public key is already on-chain.";
   return `${line} See mine, or check yours:`;
 }
 
@@ -60,7 +57,7 @@ const CURVE: Partial<Record<Detected["chain"], string>> = {
 };
 
 const NOT_NAMED = (curve: string) =>
-  `Drake named secp256k1 (the curve behind Bitcoin and Ethereum signatures) and the pairing curves BN254 and BLS12-381. ${curve} was not named. Whether a better attack on one elliptic curve carries over to another is not known, because nobody has published the attack.`;
+  `The December warning named secp256k1 (the curve behind Bitcoin and Ethereum signatures) and the pairing curves BN254 and BLS12-381. ${curve} was not named. Whether a better attack on one elliptic curve carries over to another is not known, because nobody has published the attack.`;
 
 function moveAdvice(d: Detected): string {
   switch (d.chain) {
@@ -119,7 +116,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
       tone: "info", flag: "Not public", title: "Canton keys are not published to the whole internet.",
       body: [
         "A Canton party ID ends in the fingerprint of its namespace key. The keys themselves are in topology transactions that every member of the synchronizer can read, but no public explorer shows them.",
-        "Most Canton keys are Ed25519 or P-256, which Drake did not name. A node that chose secp256k1 keys is on the curve he did name.",
+        "Most Canton keys are Ed25519 or P-256, which the warning did not name. A node that chose secp256k1 keys is on the curve it did name.",
       ],
       actions: ["Ask your validator or wallet provider which key type your party uses and how they would rotate it.", CALM],
       source
@@ -132,7 +129,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         ...(d.kind === "unified"
           ? ["A unified address can also carry a transparent receiver. If your wallet shows a transparent address (t1...) for this account, check that one: transparent coins reveal their key when they are spent."]
           : []),
-        "The pool-wide risk is different. Sapling proofs rely on BLS12-381, which Drake called more exposed: a forged proof could create coins that were never deposited. Zcash's turnstile, which tracks the value in each pool, limits what could leave it. Orchard, the newest pool, uses Halo 2 on curves with no pairing.",
+        "The pool-wide risk is different. Sapling proofs rely on BLS12-381, which the warning called more exposed: a forged proof could create coins that were never deposited. Zcash's turnstile, which tracks the value in each pool, limits what could leave it. Orchard, the newest pool, uses Halo 2 on curves with no pairing.",
       ],
       actions: ["Follow the Zcash Foundation and Electric Coin Company for any advice to move between pools.", CALM],
       source
@@ -151,7 +148,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
     const body = taproot
       ? ["A Taproot address (bc1p or ltc1p) is the public key itself, slightly transformed. It is public from the moment you share it, whether or not you have spent."]
       : mweb
-        ? ["An MWEB address carries its two public keys inside it, and every MWEB output carries one-time keys. They are all secp256k1, the curve Drake named."]
+        ? ["An MWEB address carries its two public keys inside it, and every MWEB output carries one-time keys. They are all secp256k1, the curve the warning named."]
         : d.chain === "xmr"
           ? ["Every Monero output carries a one-time public key, and your address contains your public spend and view keys. No new address or subaddress changes that.", NOT_NAMED("Ed25519")]
           : d.chain === "hbar"
@@ -160,7 +157,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
                 "That is how Hedera works: the key is visible from the day the account is created.",
                 ...(obs
                   ? []
-                  : ["Your answer does not change that. Only an account created by a payment to an EVM address has no key until it first signs. Press Check to see which key this one uses: ECDSA keys are on the curve Drake named, Ed25519 keys are not."]),
+                  : ["Your answer does not change that. Only an account created by a payment to an EVM address has no key until it first signs. Press Check to see which key this one uses: ECDSA keys are on the curve the warning named, Ed25519 keys are not."]),
               ]
             : [
                 d.chain === "near"
@@ -172,7 +169,8 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
               ];
     const namedCurve = taproot || mweb || (d.chain === "hbar" && obs?.curve === "secp256k1");
     return {
-      tone: namedCurve ? "bad" : "info", flag: "Public by design",
+      // One label per color: a public key on the curve the warning named is exposed, by design.
+      tone: namedCurve ? "bad" : "info", flag: namedCurve ? "Exposed by design" : "Public by design",
       title: taproot
         ? "Taproot addresses show their public key."
         : mweb
@@ -245,13 +243,14 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
   if (answer && asked?.apiWallet) {
     const main = "Check the main account: its key controls the funds.";
     const settled = `${asked.source} Settled by your answer.`;
+    const open = `${asked.source} Not settled yet.`;
     if (answer === "yes")
       return {
         tone: "bad", flag: "Exposed", title: "From your answer: this API wallet's key is public.",
         body: [
           "Every order it placed carries its signature, and anyone can work out the public key from one.",
           "It holds no funds, but it can trade for the main account until it is revoked.",
-          "This is the curve Drake's warning is about.",
+          "This is the curve the December warning is about.",
         ],
         actions: [CALM, "If you no longer use it, revoke it in Hyperliquid's API settings, and create a new API wallet when you need one.", main, SCAM],
         next: asked.next, source: settled,
@@ -267,7 +266,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
           ...(asked.retry ? asked.notes.filter((n) => n.startsWith("Nothing sent on")) : []),
           "A key can still leak elsewhere: by sending on any EVM chain, or by signing a message or permit with it.",
         ],
-        actions: [main, SCAM], next: asked.next, source: settled,
+        actions: asked.retry ? [CALM, main, SCAM] : [main, SCAM], next: asked.next, source: asked.retry ? open : settled,
       };
     return {
       tone: "info", flag: "Not sure yet", ask: true, question: asked.question, title: "Here is how to find out.",
@@ -275,7 +274,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         "Its orders do not show as transactions of this address, and Hyperliquid's trade history does not say which API wallet placed an order.",
         "If a bot, script or app ever placed an order or made a transfer with this API wallet, its key is public. If you created it and never used it, it is not.",
       ],
-      actions: [CALM], next: asked.next, source: settled,
+      actions: [CALM], next: asked.next, source: open,
     };
   }
 
@@ -295,7 +294,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
   const sent = obs ? obs.sent : answer === "yes" ? true : answer === "no" ? false : null;
   const notes = obs?.notes ?? [];
   const curveLine = named
-    ? "This is the curve Drake's warning is about. Most wallets that have ever sent a payment look like this, so you are in large company."
+    ? "This is the curve the December warning is about. Most wallets that have ever sent a payment look like this, so you are in large company."
     : curve ? NOT_NAMED(curve) : "";
   const utxo = ["btc", "ltc", "doge", "bch", "zec"].includes(d.chain);
 

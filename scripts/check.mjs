@@ -17,6 +17,8 @@ const h1 = [...html.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/g)].map((m) => m[1].repl
 if (h1.length !== 1) bad(`expected 1 <h1>, found ${h1.length}`);
 const desc = /<meta name="description" content="([^"]*)"/.exec(html)?.[1] ?? "";
 if (!desc || desc.length > 165) bad(`meta description missing or ${desc.length} chars (Google cuts near 160)`);
+// Quoted people are not ours: the page says so where it quotes them and in the footer.
+if ((html.match(/affiliated with Greywick Digital/g) ?? []).length < 3) bad("the page must say, where it quotes them and in the footer, that quoted people are not affiliated with Greywick Digital");
 if (!/<link rel="canonical" href="https:\/\/pubkeycheck\.greywick\.digital\/"/.test(html)) bad("canonical is not https://pubkeycheck.greywick.digital/");
 
 // The share card: its alt is its text and has to carry the h1; platforms want 1200x630.
