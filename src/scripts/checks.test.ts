@@ -273,6 +273,10 @@ test("NEAR: no full-access key is a contract when code is deployed, and locked w
   assert.deepEqual((await run(acct(), [], nearAcct("0s" + "ab".repeat(20), "deterministic"))).contract, { owners: [] });
   const locked = await run(acct(), [FC(ED())]);
   assert.deepEqual([locked.keyless, locked.sent], [true, false]);
+  // A classical full-access key plus code: the verdict follows the key, and the card names the code too.
+  const edCode = await run(acct({ code_hash: "DL2f5xmZ44cQRP6vBMt94rvseH5d5KKnAGis2WkTAsh1" }), [FA(ED())]);
+  assert.equal(edCode.curve, "Ed25519");
+  assert.match(edCode.notes.join(" "), /also runs contract code/);
   // Post-quantum keys plus contract code: the contract can act on whatever it checks.
   const pqCode = await run(acct({ code_hash: "DL2f5xmZ44cQRP6vBMt94rvseH5d5KKnAGis2WkTAsh1" }), [FA(PQ)]);
   assert.deepEqual([pqCode.contract, pqCode.curve], [{ owners: [] }, undefined]);
@@ -304,4 +308,44 @@ test("NEAR: a throttled or unreadable answer is 'not sure', never a verdict", as
   assert.equal((await lookup(nearAcct())).retry, true);
   stub({ "rpc.mainnet.fastnear.com": nearRpc(acct({ state: "frozen" }), { "": keys([FA(ED())]) }) });
   assert.equal((await lookup(nearAcct())).retry, true);
+});
+
+// ---------------------------------------------------------------- Hedera key lists
+
+test("Hedera: a key list or threshold key is read for its curves", async () => {
+  const leaf = (tag: string) => `0a23${tag}21${"02" + "ab".repeat(32)}`;
+  const edLeaf = `0a22${"12"}20${"cd".repeat(32)}`;
+  const threshold = (need: number, leaves: string[]) => {
+    const list = leaves.join("");
+    const inner = `08${need.toString(16).padStart(2, "0")}12${(list.length / 2).toString(16).padStart(2, "0")}${list}`;
+    return `2a${(inner.length / 2).toString(16).padStart(2, "0")}${inner}`;
+  };
+  const run = async (key: string) => {
+    stub({ "mainnet-public.mirrornode.hedera.com": () => json({ key: { _type: "ProtobufEncoded", key }, evm_address: "0x" + "1".repeat(40) }) });
+    return lookup({ chain: "hbar", kind: "account", label: "HBAR", address: "0.0.10980431" });
+  };
+  // The reviewer's live account: 2-of-3, every member secp256k1.
+  assert.equal((await run(threshold(2, [leaf("3a"), leaf("3a"), leaf("3a")]))).curve, "secp256k1");
+  assert.equal((await run(threshold(2, [edLeaf, edLeaf]))).curve, "Ed25519");
+  // One secp256k1 key cannot meet a 2-of-3 on its own; the others are Ed25519: no single curve decides.
+  const mixed = await run(threshold(2, [leaf("3a"), edLeaf, edLeaf]));
+  assert.deepEqual([mixed.sent, mixed.curve], [true, undefined]);
+  assert.match(mixed.notes.join(" "), /cannot tell which curves/);
+  assert.equal((await run("zz")).curve, undefined);
+});
+
+test("XRPL: Ed25519 only when every own transaction read was Ed25519-signed and no regular key is set", async () => {
+  const A = "rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh";
+  const xrp: Detected = { chain: "xrp", kind: "account", label: "XRP", address: A };
+  const tx = (k: string) => ({ tx_json: { Account: A, SigningPubKey: k } });
+  const ED = "ED" + "AB".repeat(32), SECP = "02" + "AB".repeat(32);
+  const run = async (txs: unknown[], regular?: string) => {
+    stub({ "xrplcluster.com": (_u, b) => json(b.method === "account_info"
+      ? { result: { account_data: { Sequence: 5, ...(regular ? { RegularKey: regular } : {}) } } }
+      : { result: { ledger_index_min: 1, transactions: txs } }) });
+    return lookup(xrp);
+  };
+  assert.equal((await run([tx(ED), tx(ED)])).curve, "Ed25519");
+  assert.equal((await run([tx(ED), tx(SECP)])).curve, undefined);
+  assert.equal((await run([tx(ED)], "rPEPPER7kfTD9w2To4CQk6UCfuHM9c6GDY")).curve, undefined);
 });

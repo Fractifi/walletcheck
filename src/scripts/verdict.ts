@@ -41,7 +41,7 @@ export function shareAddrText(v: Verdict): string {
     : v.flag.startsWith("Exposed")
     ? "My address has an exposed public key, like most wallets that have ever sent a payment."
     : v.flag === "Post-quantum"
-    ? "My address is controlled only by a post-quantum key."
+    ? "Only post-quantum keys can move my address's funds."
     : v.flag.startsWith("Key public")
     ? "My address's public key is on-chain, on a curve the 3 December warning did not name."
     : v.flag === "Not exposed"
@@ -62,7 +62,7 @@ const CURVE: Partial<Record<Detected["chain"], string>> = {
 
 const PQ_LINE = "ML-DSA-65 (NIST FIPS 204) is a lattice-based signature scheme, not an elliptic curve, so the attack in the 3 December warning does not apply to it.";
 const NEAR_SWITCH =
-  "NEAR already accepts post-quantum ML-DSA-65 keys, and an account can switch to one without moving its funds: add the new full-access key in a wallet that supports it, then remove the old keys in a later transaction that the new key signs. Never delete the account itself. There is no rush.";
+  "If you want to, NEAR already accepts post-quantum ML-DSA-65 keys, and an account can switch to one without moving its funds: add the new full-access key in a wallet that supports it, then remove the old keys in a later transaction that the new key signs. Never delete the account itself. There is no rush.";
 
 const NOT_NAMED = (curve: string) =>
   `The 3 December warning named secp256k1 (the curve behind Bitcoin and Ethereum signatures) and the pairing curves BN254 and BLS12-381. ${curve} was not named. Whether a better attack on one elliptic curve carries over to another is not known, because nobody has published the attack.`;
@@ -183,7 +183,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
             : d.chain === "near"
               ? [
                   ...(obs?.notes ?? []),
-                  "That is how NEAR works: an account's keys are in its public state from the day each one is added.",
+                  "That is how NEAR works: an account's Ed25519 and secp256k1 keys are in its public state from the day each one is added.",
                   ...(obs
                     ? obs.curve === "Ed25519" ? [NOT_NAMED("Ed25519")] : []
                     : ["Your answer does not change that. Press Check to see which kinds of key this account uses: secp256k1 keys are on the curve the 3 December warning named, Ed25519 keys are not, and ML-DSA-65 keys are post-quantum."]),
@@ -195,9 +195,11 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
                 NOT_NAMED(d.chain === "tao" ? "sr25519 (Bittensor's default)" : "Ed25519"),
               ];
     const namedCurve = taproot || mweb || (keyState && obs?.curve === "secp256k1");
+    // Hedera and NEAR keys are public, but which curve they use is known only from a lookup that read it.
+    const curveUnknown = keyState && !obs?.curve;
     return {
       // One label per color: a public key on the curve the warning named is exposed, by design.
-      tone: namedCurve ? "bad" : "info", flag: namedCurve ? "Exposed by design" : "Public by design",
+      tone: namedCurve ? "bad" : "info", flag: namedCurve ? "Exposed by design" : curveUnknown ? "Keys public" : "Public by design",
       title: taproot
         ? "Taproot addresses show their public key."
         : mweb
@@ -211,7 +213,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         : d.chain === "near"
           ? namedCurve
             ? [CALM, "If you hold more than $10M, or hold coins for other people, plan to replace this secp256k1 key within weeks (Drake suggests 8 to 12). A NEAR account can add a new full-access key and then delete the old one, without moving its funds. NEAR also accepts post-quantum ML-DSA-65 keys where your wallet supports them.", SCAM]
-            : [NEAR_SWITCH, CALM]
+            : [CALM, NEAR_SWITCH]
         : [`Watch ${name}'s official channels. If a key upgrade is needed, your wallet will tell you how to move.`, CALM],
       source,
     };
@@ -316,9 +318,13 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
       flag: obs.contract.owners.length ? "Smart wallet" : "Contract",
       title: obs.contract.owners.length
         ? "This is a smart contract wallet. Its owners' keys are what matter."
-        : "This is a smart contract. It has no key of its own.",
+        : d.chain === "near" ? "This NEAR account is run by its contract code." : "This is a smart contract. It has no key of its own.",
       body: obs.notes,
-      actions: obs.contract.owners.length ? [] : ["If it holds your coins, check the address of each key that can move them: an owner, signer or admin."],
+      actions: obs.contract.owners.length
+        ? []
+        : d.chain === "near"
+          ? ["If this is your wallet, ask its provider which keys its contract accepts. A wallet contract may keep its key in its own state, where anyone can read it."]
+          : ["If it holds your coins, check the address of each key that can move them: an owner, signer or admin."],
       next: obs.contract.owners, source,
     };
 
@@ -366,11 +372,13 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         : early
         ? obs?.unused ? "No history found for this address." : "No spend found for this address."
         : obs?.unused
-          ? "This address has never been used, so its key is not on-chain."
+          ? d.chain === "near" ? "No account exists at this address now." : "This address has never been used, so its key is not on-chain."
           : d.chain === "evm" ? "No sent transaction found on the chains we checked." : "No public key on-chain for this address.",
       body: [
         ...(d.chain === "evm"
           ? []
+          : d.chain === "near"
+          ? obs?.unused ? ["A 0u address is a hash of the account's starting keys, so it shows none of them."] : []
           : [obs?.unused
               ? "Nothing has been sent to or from it yet."
               : early
@@ -391,7 +399,9 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         "A key can still leak off-chain: by signing a message or permit with it, by sharing an extended public key (xpub) with an app, or by using the same key on another chain.",
       ],
       actions: [
-        utxo
+        d.chain === "near"
+          ? "Its keys become public when the account is set up, by you or by an app that funds it."
+          : utxo
           ? "Keep it that way: nothing to do now. When you do spend from it, spend its whole balance in one transaction, so any change goes to a new address and nothing stays behind at a revealed key."
           : "Its key stays hidden until it sends or signs something. An address that only ever receives keeps it that way.",
         "If your wallet spreads coins over many addresses, check each one that holds coins.",
@@ -400,6 +410,14 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
       source,
     };
   }
+
+  if (keyState && obs)
+    return {
+      tone: "info", flag: "Not sure yet",
+      title: obs.retry ? "We could not finish the lookup." : "Public data cannot settle this one.",
+      body: [...notes, obs.retry ? "Nothing was stored. Try again in a minute." : `Open the account in a ${name} explorer to see which keys can move its funds.`],
+      actions: [CALM], source,
+    };
 
   return {
     tone: "info",

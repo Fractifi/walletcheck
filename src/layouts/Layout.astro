@@ -2,6 +2,7 @@
 // The one layout. No analytics, no tracker, no third-party script or font: the CSP in
 // vercel.json would block them anyway, and scripts/check.mjs fails the build if one appears.
 import type { Card } from "../lib/cards";
+import { cardHash } from "../lib/card-hash";
 interface Props {
   title: string;
   description: string;
@@ -11,9 +12,10 @@ interface Props {
 }
 const { title, description, card } = Astro.props;
 const SITE = "https://pubkeycheck.greywick.digital";
-const canonical = `${SITE}/`;
-const ogUrl = card ? `${SITE}/r/${card.slug}` : canonical;
-const ogImage = card ? `${SITE}/assets/cards/${card.slug}.png?v=2026-12-08` : `${SITE}/assets/og.png?v=2026-12-08`;
+const ogUrl = card ? `${SITE}/r/${card.slug}` : `${SITE}/`;
+// A card page is its own page, kept out of search by noindex: one signal, so its canonical is itself.
+const canonical = ogUrl;
+const ogImage = card ? `${SITE}/assets/cards/${card.slug}.png?v=${cardHash(card)}` : `${SITE}/assets/og.png?v=2026-12-08`;
 const ogAlt = card ? `${card.who} ${card.what}. ${card.flag}. ${card.sub} Check yours at pubkeycheck.greywick.digital.` : Astro.props.ogAlt;
 const jsonLd = JSON.stringify({
   "@context": "https://schema.org",

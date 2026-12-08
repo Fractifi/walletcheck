@@ -7,7 +7,7 @@ import { verdictFor, secretVerdict, shareAddrText, SHARE_TEXT, STAKE_QUESTION, t
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
 const HEX64 = /^(0x)?[0-9a-f]{64}$/i;
-const LINK_IGNORED = "The link you opened held more than an address, or none, so the page ignored it. Nothing was sent.";
+const LINK_IGNORED = "The page ignored the link you opened: it holds no address this page opens from a link. Nothing was sent.";
 const LINK_NOTE = "This address came from the link you opened, so it is probably someone else's. To check your own, clear the field and paste it.";
 
 const CHECKSUM = "This looks like an address with a typo: its checksum does not match. Copy it again from your wallet.";
@@ -277,8 +277,11 @@ function init() {
     // no share produces (a Canton party hint, a 0x + 64 hex Sui address) is dropped unseen. The
     // note is not an error: the field may hold the visitor's own address.
     const d = raw.length <= 1100 ? await detect(raw) : null;
-    if (!d?.ok || !CARD_CHAINS.has(d.found.chain) || raw.toLowerCase() !== d.found.address.toLowerCase()) {
+    // A NEAR name can spell a sentence ("restore-your-wallet-now.near"); real names are short.
+    const wordy = d?.ok && d.found.kind === "named" && (raw.match(/[-_]/g) ?? []).length > 2;
+    if (!d?.ok || wordy || !CARD_CHAINS.has(d.found.chain) || raw.toLowerCase() !== d.found.address.toLowerCase()) {
       noteLink(LINK_IGNORED);
+      $("kc-go")?.scrollIntoView({ block: "nearest" });
       return;
     }
     noteLink("");
@@ -316,7 +319,7 @@ function init() {
     $("kc-do-h")!.hidden = !v.actions.length;
     $("kc-src")!.textContent = v.source ?? "";
     // The offer sits under a real result: not under a refused secret, and not between a card and its question.
-    $("kc-cta")!.hidden = !address || !!v.ask;
+    $("kc-cta")!.hidden = !address || !!v.ask || v.flag === "No account";
     const next = $("kc-next")!;
     const toCheck = v.next ?? (ownerCheck ? owners : []);
     next.replaceChildren(

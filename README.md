@@ -24,7 +24,7 @@ The page says it never sees your address and stores nothing. That holds because:
 | `src/lib/coins.ts` | The 50-coin coverage table (CoinMarketCap, read on the date in `RANKED_ON`) |
 | `public/assets/greywick.css`, `greywick.js`, `fonts/` | The Greywick Digital design kit, copied from `Fractifi/greywick-site` |
 | `scripts/og.html` | Source of the share card `public/assets/og.png` |
-| `src/lib/cards.ts` | Result cards: one share page (`/r/<coin>-<result>`) and preview image per coin and result, never an address |
+| `src/lib/cards.ts` | Result cards: one share page (`/r/<chain>-<result>`) and preview image per coin and result, never an address |
 | `scripts/card.html`, `scripts/cards.mjs` | Source and renderer of `public/assets/cards/*.png` (`node scripts/cards.mjs`, headless Chrome) |
 
 ## Working on it

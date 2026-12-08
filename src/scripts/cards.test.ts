@@ -8,6 +8,7 @@ import { verdictFor } from "./verdict.ts";
 import { modeFor, type Observation } from "./checks.ts";
 import type { Detected, ChainId } from "./detect.ts";
 import { CARDS, cardFor, PLAIN } from "../lib/cards.ts";
+import { cardHash } from "../lib/card-hash.ts";
 
 const obs = (o: Partial<Observation>): Observation => ({ sent: null, notes: [], source: "test", ...o });
 const CHAINS: ChainId[] = ["btc", "ltc", "doge", "bch", "zec", "evm", "tron", "xrp", "sol", "xlm", "near", "sui", "ton", "ada", "hbar", "tao", "xmr", "canton", "avax-xp", "cro-pos"];
@@ -63,4 +64,18 @@ test("results with nothing plain to say have no card", () => {
   for (const flag of ["Not sure yet", "Smart wallet", "Contract", "No key", "No account", "Not public", "Shielded", "One question"])
     assert.equal(cardFor("evm", flag), undefined, flag);
   assert.equal(cardFor("sol", "Not exposed"), undefined);
+});
+
+test("every image was rendered from its card's current text (node scripts/cards.mjs)", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../../public/assets/cards/manifest.json", import.meta.url), "utf8"));
+  assert.deepEqual(manifest, Object.fromEntries(CARDS.map((c) => [c.slug, cardHash(c)])));
+});
+
+test("a card says what one check covers: an address on UTXO chains, nothing for an empty one", () => {
+  assert.equal(cardFor("btc", "Not exposed")?.who, "My Bitcoin address:");
+  assert.match(cardFor("btc", "Not exposed")?.sub ?? "", /One address checked/);
+  assert.equal(cardFor("evm", "Not exposed")?.who, "My Ethereum wallet:");
+  assert.equal(cardFor("btc", "Exposed, empty"), undefined);
+  assert.equal(cardFor("ton", "Key public, empty"), undefined);
+  assert.equal(cardFor("hbar", "Keys public"), undefined);
 });

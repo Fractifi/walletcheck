@@ -24,6 +24,8 @@ globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
   if (u.host === "mempool.space") return json({ chain_stats: zero, mempool_stats: zero });
   if (u.host === "api.haskoin.com") return json({ received: 0, confirmed: 0, unconfirmed: 0, txs: 0 });
   if (u.host === "api.hyperliquid.xyz") return json(body.type === "userRole" ? { role: hlRole, data: { user: MASTER } } : {});
+  if (u.host === "rpc.mainnet.fastnear.com")
+    return json(body.params.request_type === "view_account" ? { error: { cause: { name: "UNKNOWN_ACCOUNT" } } } : { result: { keys: [] } });
   const c = EVM_CHAINS.find((x) => x.host === u.host)!;
   const nonce = hlRole === "agent" ? "0x0" : "0x1";
   return json([{ id: 1, result: "0x" + c.id.toString(16) }, { id: 2, result: nonce }, { id: 3, result: "0x" }].slice(0, body.length));
@@ -135,7 +137,7 @@ test("a link holding a secret never reaches the field and shows no warning card"
   assert.equal(input.value, "");
   assert.equal(byId["kc-result"].hidden, true);
   assert.equal(location.hash, "");
-  assert.match(byId["kc-link-note"].textContent, /held more than an address, or none/);
+  assert.match(byId["kc-link-note"].textContent, /holds no address this page opens from a link/);
   assert.notEqual(input.attrs?.["aria-invalid"], "true");
 });
 
@@ -151,7 +153,7 @@ test("a link with text riding after the address fills nothing and shows nothing 
   await tick();
   assert.equal(input.value, "");
   assert.equal(location.hash, "");
-  assert.match(byId["kc-link-note"].textContent, /held more than an address, or none/);
+  assert.match(byId["kc-link-note"].textContent, /holds no address this page opens from a link/);
   assert.notEqual(input.attrs?.["aria-invalid"], "true");
 });
 
@@ -170,7 +172,7 @@ test("a link with a mistyped address is dropped from the address bar with a neut
   win.fire("hashchange");
   await tick();
   assert.equal(location.hash, "");
-  assert.match(byId["kc-link-note"].textContent, /held more than an address, or none/);
+  assert.match(byId["kc-link-note"].textContent, /holds no address this page opens from a link/);
   assert.notEqual(input.attrs?.["aria-invalid"], "true");
 });
 
@@ -227,7 +229,7 @@ test("a link to a kind no share produces (a Canton party, a 0x + 64 hex Sui addr
     win.fire("hashchange");
     await tick();
     assert.equal(input.value, "", h);
-    assert.match(byId["kc-link-note"].textContent, /held more than an address, or none/, h);
+    assert.match(byId["kc-link-note"].textContent, /holds no address this page opens from a link/, h);
   }
 });
 
@@ -260,4 +262,29 @@ test("the main account a link's card leads to stays someone else's after an edit
   await check();
   assert.equal(byId["kc-flag"].textContent, "Exposed");
   assert.equal(share().hidden, true);
+});
+
+test("a link carrying a wordy NEAR name is ignored, and an ignored link still brings Check into view", async () => {
+  byId["kc-clear"].fire("click");
+  (globalThis as any).scrolledId = "";
+  location.hash = "#your-wallet-is-at-risk_restore-it-now.near";
+  win.fire("hashchange");
+  await tick();
+  assert.equal(input.value, "");
+  assert.match(byId["kc-link-note"].textContent, /holds no address this page opens from a link/);
+  assert.equal((globalThis as any).scrolledId, "kc-go");
+  location.hash = "#alice.near";
+  win.fire("hashchange");
+  await tick();
+  assert.equal(input.value, "alice.near");
+});
+
+test("a NEAR name nobody has created gets no offer under it, and no card", async () => {
+  byId["kc-clear"].fire("click");
+  await paste("nobody-here.near");
+  await check();
+  assert.equal(byId["kc-flag"].textContent, "No account");
+  assert.equal(byId["kc-cta"].hidden, true);
+  assert.equal(share().hidden, true);
+  assert.doesNotMatch(decodeURIComponent(byId["kc-share-x"].href), /\/r\//);
 });

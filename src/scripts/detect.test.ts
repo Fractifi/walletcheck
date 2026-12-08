@@ -279,6 +279,7 @@ test("NEAR 0s and 0u account IDs are recognized, and warn that they carry no che
   assert.match(s.note ?? "", /no checksum/);
   const U = "0uvjkhh8nsdtth98wq1k8hka97gw9e0yvga4a4th3vj0jqwa91y4yg";
   assert.deepEqual([(await found(U)).chain, (await found(U)).kind], ["near", "universal"]);
+  assert.match((await found(U)).note ?? "", /no checksum/);
   for (const bad of [U.slice(0, -1) + "u", U.slice(0, 10) + "i" + U.slice(11)]) {
     const d = await detect(bad);
     assert.ok(!d.ok || d.found.chain !== "near", bad);

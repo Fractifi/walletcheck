@@ -77,13 +77,17 @@ test("the fork-coin caveat names each chain's own forks", () => {
   assert.doesNotMatch(line({ chain: "doge", kind: "p2pkh", label: "DOGE", address: "D..." }), /fork coin|Litecoin Cash/);
 });
 
-test("a Hedera account is public by design whatever the answer", () => {
+test("a Hedera account's keys are public whatever the answer, and the pill names no curve until a lookup reads it", () => {
   const hbar: Detected = { chain: "hbar", kind: "account", label: "HBAR", address: "0.0.1234567" };
   for (const a of ["yes", "no", "unsure"] as const) {
     const v = verdictFor(hbar, undefined, a);
-    assert.equal(v.flag, "Public by design", a);
+    assert.equal(v.flag, "Keys public", a);
     assert.notEqual(v.tone, "ok", a);
   }
+  // A key list this page cannot read: public, curve unknown, never the blue "not named" pill.
+  const list = verdictFor(hbar, obs({ sent: true, notes: ["This one uses a key list, and this page cannot tell which curves it relies on."] }));
+  assert.deepEqual([list.flag, list.tone], ["Keys public", "info"]);
+  assert.deepEqual([verdictFor(hbar, obs({ sent: true, curve: "secp256k1" })).flag, verdictFor(hbar, obs({ sent: true, curve: "Ed25519" })).flag], ["Exposed by design", "Public by design"]);
 });
 
 test("an answer about a Hyperliquid API wallet keeps its main account and fits what it is", () => {
@@ -168,10 +172,10 @@ test("NEAR: a secp256k1 full-access key is exposed by design, Ed25519 public by 
   assert.match(pq.body.join(" "), /NEAR Intents/);
 });
 
-test("NEAR: an answer without a lookup keeps the keys-in-state card, hedged", () => {
+test("NEAR: an answer without a lookup keeps the keys-in-state card, hedged, with no curve on the pill", () => {
   for (const a of ["yes", "no", "unsure"] as const) {
     const v = verdictFor(nearD, undefined, a);
-    assert.equal(v.flag, "Public by design", a);
+    assert.equal(v.flag, "Keys public", a);
     assert.notEqual(v.tone, "ok", a);
     assert.match(v.title, /usually public/, a);
   }
@@ -187,4 +191,28 @@ test("a 64-hex string: the NEAR line says the ID is the starting key, and that o
   const v = secretVerdict("hex64");
   assert.match(v.body.join(" "), /Ed25519 public key the account started with/);
   assert.doesNotMatch(v.body.join(" "), /nothing to check/);
+  assert.match(v.body.join(" "), /may have other keys by now/);
+});
+
+test("NEAR: a contract account's card never says it has no key, and its action fits NEAR", () => {
+  const c = verdictFor(nearD, obs({ sent: null, contract: { owners: [] }, notes: ["This account's only full-access keys (the keys that can move its funds) are ML-DSA-65, a post-quantum scheme."] }));
+  assert.equal(c.flag, "Contract");
+  assert.doesNotMatch(c.title, /no key/);
+  assert.doesNotMatch(c.actions.join(" "), /owner, signer or admin/);
+});
+
+test("NEAR and Hedera: a lookup that cannot decide offers no question, which could not settle a curve", () => {
+  for (const o of [obs({ sent: null, retry: true }), obs({ sent: null, notes: ["It has more access keys than this page reads."] })]) {
+    const v = verdictFor(nearD, o);
+    assert.equal(v.flag, "Not sure yet");
+    assert.ok(!v.ask);
+  }
+});
+
+test("NEAR 0u: no account now, and its keys become public when it is set up, not when it first signs", () => {
+  const u: Detected = { chain: "near", kind: "universal", label: "NEAR", address: "0u" + "a".repeat(51) + "g" };
+  const unused = verdictFor(u, obs({ sent: false, unused: true }));
+  assert.equal(unused.title, "No account exists at this address now.");
+  assert.match(unused.actions.join(" "), /become public when the account is set up/);
+  assert.doesNotMatch(unused.actions.join(" "), /until it sends or signs/);
 });

@@ -31,20 +31,24 @@ if (png.readUInt32BE(16) !== 1200 || png.readUInt32BE(20) !== 630) bad("public/a
 // No em dashes in visible copy (Greywick Digital voice rules).
 if (visible.includes("—")) bad("em dash in visible copy: use a comma, colon or parentheses");
 // The result card's words live in the scripts, not the HTML.
-for (const f of ["src/scripts/verdict.ts", "src/scripts/checks.ts", "src/scripts/detect.ts", "src/scripts/main.ts", "src/lib/coins.ts"])
+for (const f of ["src/scripts/verdict.ts", "src/scripts/checks.ts", "src/scripts/detect.ts", "src/scripts/main.ts", "src/lib/coins.ts", "src/lib/cards.ts"])
   if (readFileSync(new URL(`../${f}`, import.meta.url), "utf8").includes("—")) bad(`em dash in ${f}: use a comma, colon or parentheses`);
 
-// The privacy promise: no tracker, no third-party script, no inline script the CSP would block.
+// The privacy promise, on every built page (the home page and each result card's page): no tracker,
+// no third-party script, no inline script the CSP would block.
+const pages = [["index.html", html], ...CARDS.map((c) => [`r/${c.slug}.html`, existsSync(new URL(`../dist/r/${c.slug}.html`, import.meta.url)) ? readFileSync(new URL(`../dist/r/${c.slug}.html`, import.meta.url), "utf8") : ""])];
+for (const [name, html] of pages) {
 for (const needle of ["googletagmanager", "google-analytics.com", "gtag(", "reb2b", "plausible.io", "posthog", "cdn.segment.com", "hotjar"])
-  if (html.toLowerCase().includes(needle)) bad(`tracker string in the page: ${needle}`);
+  if (html.toLowerCase().includes(needle)) bad(`tracker string in ${name}: ${needle}`);
 for (const m of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
   const attrs = m[1];
   const src = /\ssrc="([^"]+)"/.exec(attrs)?.[1];
-  if (src && !src.startsWith("/")) bad(`script from another site: ${src}`);
-  if (!src && !/type="application\/ld\+json"/.test(attrs) && m[2].trim()) bad(`inline script (blocked by script-src 'self'): ${m[2].trim().slice(0, 60)}`);
+  if (src && !src.startsWith("/")) bad(`script from another site in ${name}: ${src}`);
+  if (!src && !/type="application\/ld\+json"/.test(attrs) && m[2].trim()) bad(`inline script in ${name} (blocked by script-src 'self'): ${m[2].trim().slice(0, 60)}`);
 }
 for (const m of html.matchAll(/<link[^>]+href="(https?:[^"]+)"/g))
-  if (!m[1].startsWith("https://pubkeycheck.greywick.digital/")) bad(`link to another site's resource: ${m[1]}`);
+  if (!m[1].startsWith("https://pubkeycheck.greywick.digital/")) bad(`link to another site's resource in ${name}: ${m[1]}`);
+}
 
 // Every local asset the page references exists.
 for (const m of html.matchAll(/(?:href|src)="(\/(?:assets|_astro)\/[^"?]+)/g)) {
@@ -61,6 +65,7 @@ for (const c of CARDS) {
   if (!/<meta name="robots" content="noindex"/.test(page)) bad(`r/${c.slug} is not noindex`);
   if (!page.includes(`<meta property="og:image" content="https://pubkeycheck.greywick.digital/assets/cards/${c.slug}.png`)) bad(`r/${c.slug} does not use its card image`);
   if (!page.includes(`<meta property="og:url" content="https://pubkeycheck.greywick.digital/r/${c.slug}"`)) bad(`r/${c.slug} og:url is not its own`);
+  if (!page.includes(`<link rel="canonical" href="https://pubkeycheck.greywick.digital/r/${c.slug}"`)) bad(`r/${c.slug} canonical is not itself (noindex plus a canonical to / mixes signals)`);
   if (!existsSync(new URL(`../public/assets/cards/${c.slug}.png`, import.meta.url))) bad(`public/assets/cards/${c.slug}.png is missing: node scripts/cards.mjs`);
 }
 

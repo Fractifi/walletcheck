@@ -416,7 +416,7 @@ interface XrplTx { tx_json?: { Account?: string; SigningPubKey?: string }; meta?
 async function xrpl(a: string): Promise<Observation> {
   const url = "https://xrplcluster.com/";
   const info = (await postJson(url, { method: "account_info", params: [{ account: a, ledger_index: "validated", api_version: 2 }] })) as
-    { result: { error?: string; account_data?: { Sequence: number; AMMID?: string; VaultID?: string } } };
+    { result: { error?: string; account_data?: { Sequence: number; AMMID?: string; VaultID?: string; RegularKey?: string } } };
   const res = info.result;
   if (res.error === "actMalformed") throw new LookupError("xrplcluster.com says the address is malformed");
   if (res.account_data?.AMMID || res.account_data?.VaultID)
@@ -432,7 +432,10 @@ async function xrpl(a: string): Promise<Observation> {
   const txs = txr.result.transactions;
   const own = txs.find((t) => t.tx_json?.Account === a);
   const notes: string[] = [];
-  const ed = !!own?.tx_json?.SigningPubKey?.toUpperCase().startsWith("ED");
+  // Ed25519 only if every transaction of its own that we read was signed with an Ed25519 key, and no
+  // regular key (which may be on any curve) is set.
+  const mine = txs.filter((t) => t.tx_json?.Account === a);
+  const ed = mine.length > 0 && mine.every((t) => !!t.tx_json?.SigningPubKey?.toUpperCase().startsWith("ED")) && !res.account_data?.RegularKey;
   if (ed) notes.push("This account signs with an Ed25519 key, not secp256k1.");
   const curve = ed ? "Ed25519" : undefined;
   if (res.error === "actNotFound") {
@@ -477,10 +480,82 @@ async function hedera(a: string): Promise<Observation> {
     return /^0x0{24}/.test(r.evm_address ?? "")
       ? { sent: false, keyless: true, notes: ["This is a system account with no key, so there is nothing to protect."], source: seen(["mainnet-public.mirrornode.hedera.com"]) }
       : { sent: false, notes: ["This account has no key yet (a hollow account). Its first transaction will publish it."], source: seen(["mainnet-public.mirrornode.hedera.com"]) };
-  const kind = t === "ECDSA_SECP256K1" ? "a secp256k1 key, the curve the 3 December warning named" : t === "ED25519" ? "an Ed25519 key" : "a key list";
-  const curve = t === "ECDSA_SECP256K1" ? "secp256k1" : t === "ED25519" ? "Ed25519" : undefined;
+  const tree = t === "ProtobufEncoded" ? hederaKeyTree((r.key as { key?: unknown }).key) : null;
+  const curve = t === "ECDSA_SECP256K1" || (tree && satisfiedBy(tree, "secp")) ? "secp256k1"
+    : t === "ED25519" || (tree && onlyEd(tree)) ? "Ed25519"
+    : undefined;
+  const kind = t === "ECDSA_SECP256K1" ? "a secp256k1 key, the curve the 3 December warning named"
+    : t === "ED25519" ? "an Ed25519 key"
+    : curve === "secp256k1" ? "a key list that secp256k1 keys alone can satisfy, on the curve the 3 December warning named"
+    : curve === "Ed25519" ? "a key list of Ed25519 keys only"
+    : "a key list, and this page cannot tell which curves it relies on";
   return { sent: true, notes: [`Hedera stores every account's key in public state. This one uses ${kind}.`], source: seen(["mainnet-public.mirrornode.hedera.com"]), curve };
 }
+
+// A Hedera Key (protobuf): ed25519 = 2, ECDSA_secp256k1 = 7, thresholdKey = 5 {threshold = 1, keys = 2},
+// keyList = 6 {keys = 1, repeated}; anything else (a contract, RSA, ECDSA P-384) is a leaf no one can sign for.
+type HKey = { leaf: "ed" | "secp" | "other" } | { need: number; keys: HKey[] };
+
+export function hederaKeyTree(hex: unknown): HKey | null {
+  if (typeof hex !== "string" || !/^([0-9a-f]{2})+$/i.test(hex)) return null;
+  const b = hex.match(/../g)!.map((h) => parseInt(h, 16));
+  const varint = (pos: { p: number }, end: number) => {
+    let v = 0;
+    for (let shift = 0; shift < 35; shift += 7) {
+      if (pos.p >= end) throw new Error("short");
+      const x = b[pos.p++];
+      v += (x & 0x7f) * 2 ** shift;
+      if (!(x & 0x80)) return v;
+    }
+    throw new Error("long");
+  };
+  // Each field: [number, wire type, start, end] (length-delimited) or a varint value in start.
+  const fields = (start: number, end: number) => {
+    const out: [number, number, number, number][] = [];
+    const pos = { p: start };
+    while (pos.p < end) {
+      const tag = varint(pos, end), n = Math.floor(tag / 8), w = tag % 8;
+      if (w === 0) out.push([n, 0, varint(pos, end), 0]);
+      else if (w === 2) {
+        const len = varint(pos, end);
+        if (pos.p + len > end) throw new Error("overrun");
+        out.push([n, 2, pos.p, pos.p + len]);
+        pos.p += len;
+      } else throw new Error("wire");
+    }
+    return out;
+  };
+  const list = (start: number, end: number, depth: number) => fields(start, end).filter((f) => f[0] === 1 && f[1] === 2).map((f) => key(f[2], f[3], depth + 1));
+  const key = (start: number, end: number, depth: number): HKey => {
+    if (depth > 8) throw new Error("deep");
+    const fs = fields(start, end);
+    if (fs.length !== 1 || fs[0][1] !== 2) throw new Error("oneof");
+    const [n, , s, e] = fs[0];
+    if (n === 2) return { leaf: "ed" };
+    if (n === 7) return { leaf: "secp" };
+    if (n === 6) {
+      const keys = list(s, e, depth);
+      return { need: keys.length, keys };
+    }
+    if (n === 5) {
+      const parts = fields(s, e);
+      const need = parts.find((f) => f[0] === 1 && f[1] === 0)?.[2] ?? 0;
+      const ks = parts.find((f) => f[0] === 2 && f[1] === 2);
+      return { need, keys: ks ? list(ks[2], ks[3], depth) : [] };
+    }
+    return { leaf: "other" };
+  };
+  try {
+    return key(0, b.length, 0);
+  } catch {
+    return null;
+  }
+}
+
+/** Can keys of this kind alone sign for the account? */
+const satisfiedBy = (k: HKey, kind: "secp"): boolean =>
+  "leaf" in k ? k.leaf === kind : k.need > 0 && k.keys.filter((c) => satisfiedBy(c, kind)).length >= k.need;
+const onlyEd = (k: HKey): boolean => ("leaf" in k ? k.leaf === "ed" : k.keys.length > 0 && k.keys.every(onlyEd));
 
 // ---------------------------------------------------------------- NEAR
 
@@ -494,13 +569,14 @@ const NEAR_HOST = new URL(NEAR_RPC).host;
 const AFTER_ED25519 = "ed25519:JEKNVnkbo3jma5nREBBJCDoXFVeKkD56V3xKrvRmWxFG";
 const NO_CODE = "11111111111111111111111111111111";
 const N_SECP = "This account has a full-access key (a key that can move its funds) on secp256k1, the curve the 3 December warning named.";
-const N_ED = "This account's full-access keys (the keys that can move its funds) are Ed25519.";
+const N_ED = "This account has an Ed25519 full-access key (a key that can move its funds).";
 const N_ALSO_PQ = "It also has a post-quantum ML-DSA-65 full-access key, but an Ed25519 key can still move its funds on its own.";
 const N_PQ = "This account's only full-access keys (the keys that can move its funds) are ML-DSA-65, a post-quantum scheme.";
-const N_CALLS = (c: string) => `It also has function-call keys on ${c}. A function-call key can only call the one contract named in it, with no deposit attached: it cannot send NEAR or change the account's keys.`;
+const N_CALLS = (c: string) => `It also has function-call keys on ${c}. A function-call key can only call the one contract named in it, with no deposit attached. It cannot send NEAR or change the account's keys unless that contract is this account's own and allows it, but it can act on what the account holds inside that contract where the contract allows.`;
 const N_UNKNOWN = "It has a key of a kind this page does not know yet, so we cannot tell which curve controls it.";
 const N_MANY = "It has more access keys than this page reads, so we cannot tell which curve controls it.";
 const N_CONTRACT = "Its contract code can move its funds, in the ways that code allows. A wallet built this way checks signatures inside its contract, on whatever scheme it chooses, so this page cannot tell which.";
+const N_CODE_TOO = "It also runs contract code, which can move its funds in the ways that code allows, whichever keys it holds.";
 const N_LOCKED = "It has no full-access key and no contract, so no key can send its NEAR.";
 const N_UNINIT = "This 0u account has received funds but has not been set up yet. Its address holds only a hash of its keys, and they become public when it is set up.";
 const N_MISSING_NAMED = "Check the name against your wallet. A NEAR name exists only once it has been created, and this page looked on NEAR mainnet.";
@@ -564,12 +640,13 @@ async function near(d: Detected): Promise<Observation> {
   }
   const ecCalls = ["secp256k1", "Ed25519"].filter((c) => calls.has(c));
   const callNote = ecCalls.length ? [N_CALLS(ecCalls.join(" and "))] : [];
-  if (full.has("secp256k1")) return { sent: true, curve: "secp256k1", notes: [N_SECP], source };
+  const code = a.code_hash !== NO_CODE || "global_contract_hash" in a || "global_contract_account_id" in a || d.kind === "deterministic";
+  const codeNote = code ? [N_CODE_TOO] : [];
+  if (full.has("secp256k1")) return { sent: true, curve: "secp256k1", notes: [N_SECP, ...codeNote], source };
   if (unknown) return { sent: null, notes: [N_UNKNOWN], source };
   if (moreTail) return { sent: null, notes: [N_MANY], source };
-  if (full.has("Ed25519")) return { sent: true, curve: "Ed25519", notes: [N_ED, ...(full.has("ML-DSA-65") ? [N_ALSO_PQ] : []), ...callNote], source };
+  if (full.has("Ed25519")) return { sent: true, curve: "Ed25519", notes: [N_ED, ...(full.has("ML-DSA-65") ? [N_ALSO_PQ] : []), ...callNote, ...codeNote], source };
   if (edTail) return { sent: null, notes: [N_MANY], source };
-  const code = a.code_hash !== NO_CODE || "global_contract_hash" in a || "global_contract_account_id" in a || d.kind === "deterministic";
   // A contract can act for the account on whatever signatures it checks, post-quantum keys or not.
   if (code) return { sent: null, contract: { owners: [] }, notes: [...(full.has("ML-DSA-65") ? [N_PQ] : []), N_CONTRACT, ...callNote], source };
   if (full.has("ML-DSA-65")) return { sent: true, curve: "ML-DSA-65", notes: [N_PQ, ...callNote], source };
