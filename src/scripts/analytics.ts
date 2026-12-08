@@ -29,7 +29,9 @@ export function startAnalytics(): void {
   // that passes its full link (an X short link to a shared address, say) would send that. Keep only the site.
   const site = (() => {
     try {
-      return new URL(document.referrer).origin + "/";
+      // An app's referrer (android-app://...) has no web origin: send none.
+      const origin = new URL(document.referrer).origin;
+      return origin === "null" ? "" : origin + "/";
     } catch {
       return "";
     }

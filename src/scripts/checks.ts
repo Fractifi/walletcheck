@@ -3,7 +3,7 @@
 // origin, keyless; NEAR on 8 December 2026). vercel.json's Content-Security-Policy lists exactly
 // the hosts named here (src/scripts/csp.test.ts checks): add one in both places.
 import type { ChainId, Detected } from "./detect.ts";
-import { base58check, base58checkEncode, cashaddrDecode, hex, ripemd160, segwitDecode, segwitEncode, sha256, XRP_ALPHABET } from "./encoding.ts";
+import { base58check, base58checkEncode, base58Decode, cashaddrDecode, hex, ripemd160, segwitDecode, segwitEncode, sha256, XRP_ALPHABET } from "./encoding.ts";
 import { getJson, postJson, LookupError } from "./net.ts";
 
 export const CHAIN_NAMES: Record<ChainId, string> = {
@@ -723,6 +723,9 @@ const N_CODE_TOO = "It also runs contract code, which can move its funds in the 
 const N_LOCKED = "It has no full-access key and no contract, so no key can send its NEAR.";
 const N_UNINIT = "This 0u account has received funds but has not been set up yet. Its address holds only a hash of its keys, and they become public when it is set up.";
 const N_MISSING_NAMED = "Check the name against your wallet. A NEAR name exists only once it has been created, and this page looked on NEAR mainnet. If you were checking a near.com account, paste the address of the wallet you signed in with.";
+const N_IMPLICIT = "This is an implicit account: its ID is the Ed25519 public key it was created with, written in hex, so that key has been public since the account was created (Ed25519, a curve the 3 December warning did not name).";
+const N_IMPLICIT_GONE = "That key no longer controls the account: it has been removed from the account's keys. If the account were deleted, a payment to this ID could create it again with that key, so keep the account open.";
+const N_MISSING_IMPLICIT = "No account has this ID on NEAR mainnet now. A payment to it would create one controlled by the Ed25519 key the ID spells out, so that key is already public (Ed25519, a curve the 3 December warning did not name). If it is the ID NEAR Intents (near.com) uses for a Solana, TON or Stellar wallet, paste that wallet's own address instead.";
 const N_MISSING_0S = "A 0s address belongs to a contract account, and none has been deployed at this one yet. Such an account starts with no key: its contract controls it.";
 
 const nearCurve = (pk: unknown) =>
@@ -758,7 +761,7 @@ async function near(d: Detected): Promise<Observation> {
   if (acct.cause === "UNKNOWN_ACCOUNT")
     return d.kind === "universal"
       ? { sent: false, unused: true, notes: [], source }
-      : { sent: null, missing: true, notes: [d.kind === "deterministic" ? N_MISSING_0S : N_MISSING_NAMED], source };
+      : { sent: null, missing: true, notes: [d.kind === "deterministic" ? N_MISSING_0S : d.kind === "implicit" ? N_MISSING_IMPLICIT : N_MISSING_NAMED], source };
   const a = acct.result;
   if (!a || typeof a.code_hash !== "string") throw new LookupError(`${NEAR_HOST} gave no account`);
   if (a.state === "uninitialized") return { sent: false, notes: [N_UNINIT], source };
@@ -771,6 +774,11 @@ async function near(d: Detected): Promise<Observation> {
     return typeof page.result?.last_key === "string" ? page.result.last_key : null;
   };
   const last = read(first);
+  // An implicit account's ID is the Ed25519 key it was created with. Whether that key still holds
+  // access is known only when every key was read (one page).
+  const hasOriginal = keys.some((k) => typeof k.public_key === "string" && k.public_key.startsWith("ed25519:") && hex(base58Decode(k.public_key.slice(8)) ?? new Uint8Array()) === d.address);
+  const pre = d.kind !== "implicit" ? [] : hasOriginal || last ? [N_IMPLICIT] : [N_IMPLICIT, N_IMPLICIT_GONE];
+  const out = (o: Observation): Observation => (pre.length ? { ...o, notes: [...pre, ...o.notes] } : o);
   // Over 100 keys: read the rest past every Ed25519 key, which is all a verdict still needs.
   const edTail = !!last?.startsWith("ed25519:");
   const moreTail = last ? read(await list(edTail ? AFTER_ED25519 : last)) !== null : false;
@@ -785,15 +793,15 @@ async function near(d: Detected): Promise<Observation> {
   const callNote = ecCalls.length ? [N_CALLS(ecCalls.join(" and "))] : [];
   const code = a.code_hash !== NO_CODE || "global_contract_hash" in a || "global_contract_account_id" in a || d.kind === "deterministic";
   const codeNote = code ? [N_CODE_TOO] : [];
-  if (full.has("secp256k1")) return { sent: true, curve: "secp256k1", notes: [N_SECP, ...codeNote], source };
-  if (unknown) return { sent: null, notes: [N_UNKNOWN], source };
-  if (moreTail) return { sent: null, notes: [N_MANY], source };
-  if (full.has("Ed25519")) return { sent: true, curve: "Ed25519", notes: [N_ED, ...(full.has("ML-DSA-65") ? [N_ALSO_PQ] : []), ...callNote, ...codeNote], source };
-  if (edTail) return { sent: null, notes: [N_MANY], source };
+  if (full.has("secp256k1")) return out({ sent: true, curve: "secp256k1", notes: [N_SECP, ...codeNote], source });
+  if (unknown) return out({ sent: null, notes: [N_UNKNOWN], source });
+  if (moreTail) return out({ sent: null, notes: [N_MANY], source });
+  if (full.has("Ed25519")) return out({ sent: true, curve: "Ed25519", notes: [N_ED, ...(full.has("ML-DSA-65") ? [N_ALSO_PQ] : []), ...callNote, ...codeNote], source });
+  if (edTail) return out({ sent: null, notes: [N_MANY], source });
   // A contract can act for the account on whatever signatures it checks, post-quantum keys or not.
-  if (code) return { sent: null, contract: { owners: [] }, notes: [...(full.has("ML-DSA-65") ? [N_PQ] : []), N_CONTRACT, ...callNote], source };
-  if (full.has("ML-DSA-65")) return { sent: true, curve: "ML-DSA-65", notes: [N_PQ, ...callNote], source };
-  return { sent: false, keyless: true, notes: [N_LOCKED, ...callNote], source };
+  if (code) return out({ sent: null, contract: { owners: [] }, notes: [...(full.has("ML-DSA-65") ? [N_PQ] : []), N_CONTRACT, ...callNote], source });
+  if (full.has("ML-DSA-65")) return out({ sent: true, curve: "ML-DSA-65", notes: [N_PQ, ...callNote], source });
+  return out({ sent: false, keyless: true, notes: [N_LOCKED, ...callNote], source });
 }
 
 // ---------------------------------------------------------------- Avalanche X/P, Cronos POS

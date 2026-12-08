@@ -9,11 +9,13 @@ const g = globalThis as any;
 const added: { src?: string }[] = [];
 g.window = g;
 g.location = { pathname: "/" };
-g.document = {
-  referrer: "https://t.co/AbC123?x=1",
+// Like a browser's, the stub's referrer is a getter on its prototype, which startAnalytics has to shadow.
+let referrer = "https://t.co/AbC123?x=1";
+g.document = Object.create({ get referrer() { return referrer; } }, {});
+Object.assign(g.document, {
   head: { querySelector: () => null, appendChild: (s: { src?: string }) => added.push(s) },
   createElement: () => ({ dataset: {} }),
-};
+});
 const { scrub, startAnalytics } = await import("./analytics.ts");
 
 const SITE = "https://pubkeycheck.greywick.digital";
@@ -51,8 +53,13 @@ test("the counter registers scrub before it queues the view, and loads Vercel's 
   assert.deepEqual(q[view][1], { route: "/", path: "/" });
   assert.equal(added.length, 1);
   assert.match(added[0].src ?? "", /^\/_vercel\/insights\/script\.js$/);
+  // The referrer Vercel's script reads is cut to the site it came from.
+  assert.equal(g.document.referrer, "https://t.co/");
 });
 
-test("the referrer Vercel's script reads is cut to the site it came from", () => {
-  assert.equal(g.document.referrer, "https://t.co/");
+test("an app's referrer, with no web origin, is sent as none", () => {
+  referrer = "android-app://com.twitter.android/";
+  delete g.document.referrer;
+  startAnalytics();
+  assert.equal(g.document.referrer, "");
 });

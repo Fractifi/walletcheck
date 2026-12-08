@@ -127,7 +127,10 @@ function moveAdvice(d: Detected, xrplKey?: Observation["xrplKey"]): string {
   }
 }
 
-export function secretVerdict(kind: Secret): Verdict {
+/** The visitor's way out of a 64-hex warning when the text could be a NEAR implicit account ID. */
+export const NEAR_ID_BUTTON = "It is a NEAR account ID: look it up";
+
+export function secretVerdict(kind: Secret, nearOffer = false): Verdict {
   const what = kind === "seed" ? "a recovery phrase" : kind === "extended-key" ? "an extended public key (xpub)" : "a private key";
   if (kind === "extended-key")
     return {
@@ -145,7 +148,9 @@ export function secretVerdict(kind: Secret): Verdict {
   };
   if (kind === "hex64") {
     v.body.push(
-      "A NEAR implicit account ID looks exactly the same. If that is what you pasted: the ID is the Ed25519 public key the account started with, so that key is public, on a curve the 3 December warning did not name. The account may have other keys by now, and this page cannot look them up, because it cannot tell such an ID from a private key.",
+      nearOffer
+        ? "A NEAR implicit account ID looks exactly the same. If that is what you pasted, and only then, press the button below: it sends the ID to rpc.mainnet.fastnear.com, which reads the account's keys. Never press it for a private key."
+        : "A NEAR implicit account ID looks exactly the same. If that is what you pasted: the ID is the Ed25519 public key the account started with, so that key is public, on a curve the 3 December warning did not name. This one cannot be looked up: a NEAR account ID is in lower case and spells out a valid Ed25519 key, and this text does not.",
       "The 64-hex ID NEAR Intents (near.com) uses for a Solana, TON or Stellar wallet looks the same: it is that wallet's Ed25519 public key, public on NEAR once the account is used, on a curve the 3 December warning did not name. Paste the wallet's own address instead.",
     );
     v.actions[0] = "If it is a private key and anyone else could have seen it, move your coins to a new wallet with a new recovery phrase now.";
