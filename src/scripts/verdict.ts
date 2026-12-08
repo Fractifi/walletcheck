@@ -4,7 +4,7 @@
 // required; large holders and anyone holding for others should stop exposing keys and plan
 // a move within weeks (Drake: 8 to 12). Do not panic, do not rush.
 import type { Detected, Secret } from "./detect.ts";
-import { CHAIN_NAMES, EVM_CHAIN_NAMES, modeFor, type Observation } from "./checks.ts";
+import { CHAIN_NAMES, modeFor, type Observation } from "./checks.ts";
 
 export type Answer = "yes" | "no" | "unsure";
 export type Tone = "ok" | "bad" | "info";
@@ -66,6 +66,20 @@ const NEAR_SWITCH =
 
 const NOT_NAMED = (curve: string) =>
   `The 3 December warning named secp256k1 (the curve behind Bitcoin and Ethereum signatures) and the pairing curves BN254 and BLS12-381. ${curve} was not named. Whether a better attack on one elliptic curve carries over to another is not known, because nobody has published the attack.`;
+
+// What a green result covers: this address, on the chain (or the two Bitcoin chains) looked up or
+// answered for. A signature with the same key for another coin makes it public too. An 0x lookup's
+// own note already names the EVM chains it checked and warns about the rest.
+function scope(d: Detected, obs?: Observation): string[] {
+  if (d.chain === "evm" && obs) return [];
+  const name = CHAIN_NAMES[d.chain];
+  const where = !obs
+    ? d.chain === "evm"
+      ? "Your answer covers this address. Its key is the same on every EVM chain, so a transaction on any of them reveals it."
+      : `Your answer covers this address on ${name} only.`
+    : `This page checked this address on ${name}${obs.alsoOn ? ` and ${CHAIN_NAMES[obs.alsoOn]}` : ""} only.`;
+  return [`${where} If the same private key was also used for another coin (imported into a wallet for that coin, say), a signature there carries the public key or lets anyone work it out, and this page does not look there.`];
+}
 
 function moveAdvice(d: Detected, xrplKey?: Observation["xrplKey"]): string {
   switch (d.chain) {
@@ -406,8 +420,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
             : d.chain === "ltc"
               ? ["If this key held litecoin when Litecoin Cash split off (18 February 2018) and you claimed it, that claim revealed the key: treat it as exposed."]
               : []),
-        // One address on one chain: a signature by the same key anywhere else makes it public here too.
-        `This page checked this address on ${d.chain === "evm" ? `${EVM_CHAIN_NAMES.slice(0, -1).join(", ")} and ${EVM_CHAIN_NAMES.at(-1)}` : name} only. If the same key ever signed on another chain (a key imported into several wallets, or an Ethereum key that also controls an account elsewhere), anyone can recover the public key from that signature, and this page cannot see it.`,
+        ...scope(d, obs),
         "A key can also leak off-chain: by signing a message or permit with it, or by sharing an extended public key (xpub) with an app.",
       ],
       actions: [
@@ -415,7 +428,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
           ? "Its keys become public when the account is set up, by you or by an app that funds it."
           : utxo
           ? "Keep it that way: nothing to do now. When you do spend from it, spend its whole balance in one transaction, so any change goes to a new address and nothing stays behind at a revealed key."
-          : "Its key stays hidden until it sends or signs something. An address that only ever receives keeps it that way.",
+          : "Its key stays hidden on this chain until it sends or signs something. An address that only ever receives keeps it that way.",
         "If your wallet spreads coins over many addresses, check each one that holds coins.",
         SCAM,
       ],
