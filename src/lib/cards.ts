@@ -1,0 +1,89 @@
+// Result cards: one share page and preview image per coin and result, built ahead of time.
+// A post that uses one says which coin and what the check found, never the address: the page is
+// /r/<slug>, the image /assets/cards/<slug>.png (render: node scripts/cards.mjs).
+import type { ChainId } from "../scripts/detect.ts";
+
+export type Status = "exposed" | "key-public" | "hidden" | "exposed-by-design" | "public-by-design";
+
+/** The name a person would say: "my Ethereum wallet", not "my Ethereum and EVM chains wallet". */
+const COIN: Record<ChainId, string> = {
+  btc: "Bitcoin", ltc: "Litecoin", doge: "Dogecoin", bch: "Bitcoin Cash", zec: "Zcash", evm: "Ethereum",
+  tron: "TRON", xrp: "XRP", sol: "Solana", xlm: "Stellar", near: "NEAR", sui: "Sui", ton: "TON",
+  ada: "Cardano", hbar: "Hedera", tao: "Bittensor", xmr: "Monero", canton: "Canton",
+  "avax-xp": "Avalanche", "cro-pos": "Cronos",
+};
+
+/** The results each chain can show a share for (src/scripts/cards.test.ts sweeps the cards to keep this whole). */
+const REACH: Partial<Record<ChainId, Status[]>> = {
+  btc: ["exposed", "hidden", "exposed-by-design"],
+  ltc: ["exposed", "hidden", "exposed-by-design"],
+  doge: ["exposed", "hidden"], bch: ["exposed", "hidden"], zec: ["exposed", "hidden"],
+  evm: ["exposed", "hidden"], tron: ["exposed", "hidden"], "avax-xp": ["exposed", "hidden"], "cro-pos": ["exposed", "hidden"],
+  xrp: ["exposed", "key-public", "hidden"],
+  ton: ["key-public", "hidden"],
+  hbar: ["exposed-by-design", "public-by-design", "hidden"],
+  sol: ["public-by-design"], xlm: ["public-by-design"], near: ["public-by-design"], tao: ["public-by-design"], xmr: ["public-by-design"],
+};
+
+export interface Card {
+  slug: string;
+  coin: string;
+  status: Status;
+  /** The pill, worded and colored as on the result card. */
+  flag: string;
+  tone: "bad" | "ok" | "info";
+  /** "My Bitcoin wallet:" */
+  who: string;
+  /** "no public key found on-chain" */
+  what: string;
+  sub: string;
+  /** The post's text, before the link. */
+  post: string;
+}
+
+const WHAT: Record<Status, Pick<Card, "flag" | "tone" | "what" | "sub">> = {
+  exposed: {
+    flag: "Exposed", tone: "bad", what: "public key already on-chain",
+    sub: "Like most wallets that have ever sent a payment. No attack has been shown in public.",
+  },
+  "key-public": {
+    flag: "Key public", tone: "info", what: "public key on-chain",
+    sub: "On a curve the December 2026 warning did not name.",
+  },
+  hidden: {
+    flag: "Not exposed", tone: "ok", what: "no public key found on-chain",
+    sub: "A key stays hidden until its address first sends or signs.",
+  },
+  "exposed-by-design": {
+    flag: "Exposed by design", tone: "bad", what: "public key shown by design",
+    sub: "On the curve the December 2026 warning named. No attack has been shown in public.",
+  },
+  "public-by-design": {
+    flag: "Public by design", tone: "info", what: "public key shown by design",
+    sub: "On a curve the December 2026 warning did not name.",
+  },
+};
+
+function card(chain: ChainId, status: Status): Card {
+  const coin = COIN[chain];
+  const who = `My ${coin} ${chain === "hbar" ? "account" : "wallet"}:`;
+  const w = WHAT[status];
+  const why = status === "exposed" ? ", like most wallets that have ever sent a payment" : "";
+  return { slug: `${chain}-${status}`, coin, status, who, ...w, post: `${who} ${w.what}${why}. Check yours, free and in your browser:` };
+}
+
+export const CARDS: Card[] = (Object.entries(REACH) as [ChainId, Status[]][]).flatMap(([chain, ss]) => ss.map((s) => card(chain, s)));
+
+const BY_SLUG = new Map(CARDS.map((c) => [c.slug, c]));
+
+/** The card for a result, or undefined when the result has none (answered, unsure, a contract...). */
+export function cardFor(chain: ChainId, flag: string): Card | undefined {
+  const status: Status | undefined =
+    flag === "Exposed by design" ? "exposed-by-design"
+    : flag === "Public by design" ? "public-by-design"
+    : flag.startsWith("Exposed") ? "exposed"
+    : flag.startsWith("Key public") ? "key-public"
+    : flag === "Not exposed" ? "hidden"
+    : undefined;
+  return status && BY_SLUG.get(`${chain}-${status}`);
+}

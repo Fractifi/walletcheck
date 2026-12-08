@@ -40,13 +40,15 @@ export function shareAddrText(v: Verdict): string {
     ? "My address shows its public key by design."
     : v.flag.startsWith("Exposed")
     ? "My address has an exposed public key, like most wallets that have ever sent a payment."
+    : v.flag.startsWith("Key public")
+    ? "My address's public key is on-chain, on a curve the December 2026 warning did not name."
     : v.flag === "Not exposed"
       ? "No transaction this page could find has shown my address's public key."
       : "I checked whether my wallet's public key is already on-chain.";
   return `${line} See mine, or check yours:`;
 }
 
-// The default share: one text for every outcome, so a post never says whose key is exposed, or which address.
+// The default share for a result with no card (src/lib/cards.ts): an answer, an open question, a contract.
 export const SHARE_TEXT = "I checked whether my wallet's public key is already on-chain. Free, runs in your browser, never asks for a recovery phrase, and Greywick Digital never sees your address. Check yours:";
 
 const CURVE: Partial<Record<Detected["chain"], string>> = {
@@ -301,9 +303,9 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
   if (sent === true) {
     const emptyNow = obs?.holds === false;
     return {
-      // Red only for the curve Drake named, as on the by-design cards.
+      // One label per color, as on the by-design cards: "Exposed" (red) only for the curve the warning named.
       tone: named ? "bad" : "info",
-      flag: emptyNow ? "Exposed, empty" : "Exposed",
+      flag: `${named ? "Exposed" : "Key public"}${emptyNow ? ", empty" : ""}`,
       title: !obs
         ? "From your answer: this address has revealed its public key."
         : emptyNow ? "This address revealed its key, but it holds nothing now." : "This address has revealed its public key.",

@@ -2,6 +2,7 @@
 // explorer answers are data, never markup.
 import { detect, type Detected, type ChainId } from "./detect.ts";
 import { lookup, providersFor, modeFor, CHAIN_NAMES, type Observation } from "./checks.ts";
+import { cardFor, type Card } from "../lib/cards.ts";
 import { verdictFor, secretVerdict, shareAddrText, SHARE_TEXT, STAKE_QUESTION, type Verdict, type Answer } from "./verdict.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
@@ -190,7 +191,7 @@ function init() {
       }
       const end = tail(target.address);
       shown = target.address;
-      render(v, end ? `${CHAIN_NAMES[target.chain]}, address ending ${end}` : `${CHAIN_NAMES[target.chain]} account`, !answer);
+      render(v, end ? `${CHAIN_NAMES[target.chain]}, address ending ${end}` : `${CHAIN_NAMES[target.chain]} account`, !answer, target.chain);
       if (v.ask && !answer) {
         legend.textContent = v.question ?? defaultQuestion;
         manual.hidden = false;
@@ -287,7 +288,7 @@ function init() {
     }
   });
 
-  function render(v: Verdict, address: string, focus: boolean) {
+  function render(v: Verdict, address: string, focus: boolean, chain?: Detected["chain"]) {
     // A screenshot of the card must not identify the address: only the chain and the last 4 characters.
     $("kc-res-addr")!.textContent = address || "Nothing was checked";
     const flag = $("kc-flag")!;
@@ -331,20 +332,25 @@ function init() {
       }),
     );
     next.hidden = !toCheck.length;
-    // One text for every outcome: a post says nothing about the poster's key or address.
-    $<HTMLAnchorElement>("kc-share-x")!.href = `https://x.com/intent/post?text=${encodeURIComponent(SHARE_TEXT)}&url=${encodeURIComponent(shareUrl)}`;
+    // The visitor's own address, as they gave it: not a link's, an owner's or a main account's.
+    const own = entered && shown.toLowerCase() === entered.toLowerCase() ? entered : "";
+    // A looked-up or worked-out result for it posts its card: the coin and the result, never the
+    // address. An answered card rests on the visitor's word (`focus` is false only for one), and
+    // someone else's result is not "my wallet": both post the neutral text.
+    const base = shareUrl.replace(/\/$/, "");
+    const card: Card | undefined = focus && address && own && chain ? cardFor(chain, v.flag) : undefined;
+    const page = card ? `${base}/r/${card.slug}` : base;
+    $<HTMLAnchorElement>("kc-share-x")!.href = `https://x.com/intent/post?text=${encodeURIComponent(card?.post ?? SHARE_TEXT)}&url=${encodeURIComponent(page)}`;
     // Opt-in only, the address after the #, never in the path. Only for the visitor's own address
     // on a card that says something plain; never for a shape a private key shares (0x + 64 hex);
     // never for a chain picked under "Also valid on", which the link cannot carry.
-    const own = entered && shown.toLowerCase() === entered.toLowerCase() ? entered : "";
-    // `focus` is false only for an answered card: it rests on the visitor's word, so no share.
-    const plain = focus && /^(Exposed|Not exposed|Public by design)/.test(v.flag);
+    const plain = focus && /^(Exposed|Key public|Not exposed|Public by design)/.test(v.flag);
     const withAddr = address && own && plain && !HEX64.test(own) && (!chosen || chosen === current?.chain) ? own : "";
     if (shareAddr) shareAddr.hidden = !withAddr;
     if (shareAddrPanel) shareAddrPanel.hidden = true;
     shareAddr?.setAttribute("aria-expanded", "false");
     const addrLink = $<HTMLAnchorElement>("kc-share-addr-x");
-    if (addrLink) addrLink.href = withAddr ? `https://x.com/intent/post?text=${encodeURIComponent(shareAddrText(v))}&url=${encodeURIComponent(`${shareUrl.replace(/\/$/, "")}/#${encodeURIComponent(withAddr)}`)}` : "#";
+    if (addrLink) addrLink.href = withAddr ? `https://x.com/intent/post?text=${encodeURIComponent(shareAddrText(v))}&url=${encodeURIComponent(`${card ? page : `${base}/`}#${encodeURIComponent(withAddr)}`)}` : "#";
     result.hidden = false;
     if (focus) {
       result.focus({ preventScroll: true });

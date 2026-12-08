@@ -2,6 +2,7 @@
 //   npm run check   (builds first)
 // Exit 1 on any failure.
 import { readFileSync, existsSync } from "node:fs";
+import { CARDS } from "../src/lib/cards.ts";
 
 const fails = [];
 const bad = (m) => fails.push(m);
@@ -49,6 +50,18 @@ for (const m of html.matchAll(/<link[^>]+href="(https?:[^"]+)"/g))
 for (const m of html.matchAll(/(?:href|src)="(\/(?:assets|_astro)\/[^"?]+)/g)) {
   const p = m[1].startsWith("/_astro/") ? new URL(`../dist${m[1]}`, import.meta.url) : new URL(`../public${m[1]}`, import.meta.url);
   if (!existsSync(p)) bad(`references ${m[1]}, which does not exist`);
+}
+
+// Result cards: a page per card, kept out of search, pointing at its own existing image.
+if (/<meta name="robots"/.test(html)) bad("the home page must not carry a robots meta");
+for (const c of CARDS) {
+  const f = new URL(`../dist/r/${c.slug}.html`, import.meta.url);
+  if (!existsSync(f)) { bad(`no page for result card ${c.slug}`); continue; }
+  const page = readFileSync(f, "utf8");
+  if (!/<meta name="robots" content="noindex"/.test(page)) bad(`r/${c.slug} is not noindex`);
+  if (!page.includes(`<meta property="og:image" content="https://pubkeycheck.greywick.digital/assets/cards/${c.slug}.png`)) bad(`r/${c.slug} does not use its card image`);
+  if (!page.includes(`<meta property="og:url" content="https://pubkeycheck.greywick.digital/r/${c.slug}"`)) bad(`r/${c.slug} og:url is not its own`);
+  if (!existsSync(new URL(`../public/assets/cards/${c.slug}.png`, import.meta.url))) bad(`public/assets/cards/${c.slug}.png is missing: node scripts/cards.mjs`);
 }
 
 for (const f of fails) console.log(`FAIL  ${f}`);

@@ -1,0 +1,10 @@
+---
+// One page per result card (src/lib/cards.ts): the same check, under that card's preview image.
+import CheckPage from '../../components/CheckPage.astro';
+import { CARDS } from '../../lib/cards';
+
+export function getStaticPaths() {
+  return CARDS.map((card) => ({ params: { card: card.slug }, props: { card } }));
+}
+---
+<CheckPage card={Astro.props.card} />

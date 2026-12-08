@@ -55,26 +55,29 @@ test("a shared link fills in the address, says it came from a link, clears the a
   assert.match(byId["kc-who"].textContent, /came from the link you opened/);
 });
 
-test("a link's address is someone else's: its card offers no share with that address", async () => {
+test("a link's address is someone else's: its card offers no share with that address, and no 'my wallet' card", async () => {
   await check();
   assert.equal(byId["kc-flag"].textContent, "Exposed");
   assert.equal(share().hidden, true);
   assert.equal(byId["kc-share-addr-x"].href, "#");
+  assert.doesNotMatch(decodeURIComponent(byId["kc-share-x"].href), /My Ethereum wallet|\/r\//);
 });
 
-test("the default share carries no address; the opt-in one carries the visitor's own after the #", async () => {
+test("the default share posts the result card, never the address; the opt-in one carries the visitor's own after the #", async () => {
   byId["kc-clear"].fire("click");
   await paste(ADDR);
   assert.doesNotMatch(byId["kc-who"].textContent, /came from the link/);
   await check();
   const plain = decodeURIComponent(byId["kc-share-x"].href);
   assert.doesNotMatch(plain, new RegExp(ADDR, "i"));
+  assert.match(plain, /text=My Ethereum wallet: public key already on-chain, like most wallets that have ever sent a payment\. Check yours/);
+  assert.match(plain, /&url=https:\/\/pubkeycheck\.greywick\.digital\/r\/evm-exposed$/);
   assert.equal(share().hidden, false);
   assert.equal(byId["kc-share-addr-panel"].hidden, true, "the warning panel opens only on request");
   share().fire("click");
   assert.equal(byId["kc-share-addr-panel"].hidden, false);
   const withAddr = decodeURIComponent(decodeURIComponent(byId["kc-share-addr-x"].href));
-  assert.ok(withAddr.includes(`https://pubkeycheck.greywick.digital/#${ADDR}`), "the address as the visitor gave it, checksum kept");
+  assert.ok(withAddr.includes(`https://pubkeycheck.greywick.digital/r/evm-exposed#${ADDR}`), "the address as the visitor gave it, checksum kept");
   assert.match(withAddr, /text=My address has an exposed public key, like most wallets that have ever sent a payment\. See mine, or check yours:/);
   assert.doesNotMatch(withAddr, new RegExp(`digital/${ADDR}`, "i"));
 });
@@ -188,6 +191,7 @@ test("an answered card rests on the visitor's word: no share with the address", 
   await tick();
   assert.equal(byId["kc-flag"].textContent, "Exposed");
   assert.equal(share().hidden, true);
+  assert.doesNotMatch(decodeURIComponent(byId["kc-share-x"].href), /My Ethereum wallet|\/r\//, "the default share stays neutral");
 });
 
 test("opening the share panel takes focus to its warning, not to the send link", async () => {
