@@ -14,7 +14,7 @@ const SITE = "https://pubkeycheck.greywick.digital";
 const ogUrl = card ? `${SITE}/r/${card.slug}` : `${SITE}/`;
 // A card page is its own page, kept out of search by noindex: one signal, so its canonical is itself.
 const canonical = ogUrl;
-const ogImage = card ? `${SITE}/assets/cards/${card.slug}.png?v=${cardHash(card)}` : `${SITE}/assets/og.png?v=2026-12-08`;
+const ogImage = card ? `${SITE}/assets/cards/${card.slug}.png?v=${cardHash(card)}` : `${SITE}/assets/og.png?v=2026-12-08b`;
 const ogAlt = card ? `${card.who} ${card.what}. ${card.flag}. ${card.sub} Check yours at pubkeycheck.greywick.digital.` : Astro.props.ogAlt;
 const jsonLd = JSON.stringify({
   "@context": "https://schema.org",

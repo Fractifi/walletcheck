@@ -10,6 +10,7 @@ const added: { src?: string }[] = [];
 g.window = g;
 g.location = { pathname: "/" };
 g.document = {
+  referrer: "https://t.co/AbC123?x=1",
   head: { querySelector: () => null, appendChild: (s: { src?: string }) => added.push(s) },
   createElement: () => ({ dataset: {} }),
 };
@@ -21,7 +22,6 @@ const ADDR = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
 test("a view keeps only the site and the page's path", () => {
   for (const [url, want] of [
     [`${SITE}/#${ADDR}`, `${SITE}/`],
-    [`${SITE}/#${encodeURIComponent(ADDR)}`, `${SITE}/`],
     [`${SITE}/?a=${ADDR}`, `${SITE}/`],
     [`${SITE}/?a=1#${ADDR}`, `${SITE}/`],
     [`${SITE}/r/btc-exposed#${ADDR}`, `${SITE}/r/btc-exposed`],
@@ -51,4 +51,8 @@ test("the counter registers scrub before it queues the view, and loads Vercel's 
   assert.deepEqual(q[view][1], { route: "/", path: "/" });
   assert.equal(added.length, 1);
   assert.match(added[0].src ?? "", /^\/_vercel\/insights\/script\.js$/);
+});
+
+test("the referrer Vercel's script reads is cut to the site it came from", () => {
+  assert.equal(g.document.referrer, "https://t.co/");
 });

@@ -25,6 +25,16 @@ const env = (read: () => string | undefined) => {
 
 /** Counts one view of this page. scrub is registered before the view is queued. */
 export function startAnalytics(): void {
+  // Vercel's script also sends document.referrer as it is, and beforeSend cannot change it: a page
+  // that passes its full link (an X short link to a shared address, say) would send that. Keep only the site.
+  const site = (() => {
+    try {
+      return new URL(document.referrer).origin + "/";
+    } catch {
+      return "";
+    }
+  })();
+  Object.defineProperty(document, "referrer", { configurable: true, get: () => site });
   const basePath = env(() => import.meta.env.PUBLIC_VERCEL_OBSERVABILITY_BASEPATH);
   inject(
     {
