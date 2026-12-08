@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { verdictFor, secretVerdict } from "./verdict.ts";
 import type { Detected } from "./detect.ts";
-import type { Observation } from "./checks.ts";
+import { CHAIN_NAMES, EVM_CHAIN_NAMES, type Observation } from "./checks.ts";
 
 const obs = (o: Partial<Observation>): Observation => ({ sent: null, notes: [], source: "test", ...o });
 const btc: Detected = { chain: "btc", kind: "p2pkh", label: "BTC", address: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa" };
@@ -250,4 +250,18 @@ test("Hedera: a contract key is the Contract result, with no card", () => {
   const v = verdictFor(hbar, obs({ sent: null, contract: { owners: [] } }));
   assert.equal(v.flag, "Contract");
   assert.doesNotMatch(v.title, /public key/);
+});
+
+test("every green result says it checked this one address on its own chain, and why a key used elsewhere can still be public", () => {
+  for (const chain of Object.keys(CHAIN_NAMES) as Detected["chain"][]) {
+    const d = { chain, kind: "account", label: chain, address: "x" } as Detected;
+    for (const o of [obs({ sent: false }), obs({ sent: false, unused: true })]) {
+      const v = verdictFor(d, o);
+      if (v.flag !== "Not exposed") continue;
+      const line = v.body.find((b) => b.startsWith("This page checked this address on "));
+      assert.ok(line, `${chain}: no scope line`);
+      assert.match(line, chain === "evm" ? new RegExp(`${EVM_CHAIN_NAMES.at(-2)} and ${EVM_CHAIN_NAMES.at(-1)} only`) : new RegExp(`on ${CHAIN_NAMES[chain]} only`));
+      assert.match(line, /recover the public key from that signature/);
+    }
+  }
 });

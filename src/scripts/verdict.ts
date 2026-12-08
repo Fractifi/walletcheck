@@ -4,7 +4,7 @@
 // required; large holders and anyone holding for others should stop exposing keys and plan
 // a move within weeks (Drake: 8 to 12). Do not panic, do not rush.
 import type { Detected, Secret } from "./detect.ts";
-import { CHAIN_NAMES, modeFor, type Observation } from "./checks.ts";
+import { CHAIN_NAMES, EVM_CHAIN_NAMES, modeFor, type Observation } from "./checks.ts";
 
 export type Answer = "yes" | "no" | "unsure";
 export type Tone = "ok" | "bad" | "info";
@@ -406,7 +406,9 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
             : d.chain === "ltc"
               ? ["If this key held litecoin when Litecoin Cash split off (18 February 2018) and you claimed it, that claim revealed the key: treat it as exposed."]
               : []),
-        "A key can still leak off-chain: by signing a message or permit with it, by sharing an extended public key (xpub) with an app, or by using the same key on another chain.",
+        // One address on one chain: a signature by the same key anywhere else makes it public here too.
+        `This page checked this address on ${d.chain === "evm" ? `${EVM_CHAIN_NAMES.slice(0, -1).join(", ")} and ${EVM_CHAIN_NAMES.at(-1)}` : name} only. If the same key ever signed on another chain (a key imported into several wallets, or an Ethereum key that also controls an account elsewhere), anyone can recover the public key from that signature, and this page cannot see it.`,
+        "A key can also leak off-chain: by signing a message or permit with it, or by sharing an extended public key (xpub) with an app.",
       ],
       actions: [
         d.chain === "near"
