@@ -110,7 +110,7 @@ function init() {
   const bar = $("kc-bar");
   const step = (n: number) => {
     if (!steps) return;
-    Array.from(steps.children as ArrayLike<HTMLElement>).forEach((li, i) => (li.className = i < n ? "done" : i === n ? "on" : ""));
+    Array.from(steps.children).forEach((li, i) => (li.className = i < n ? "done" : i === n ? "on" : ""));
     if (bar) bar.style.width = `${Math.round(((n + 1) / steps.children.length) * 100)}%`;
   };
   const showLoad = (d: Detected) => {
