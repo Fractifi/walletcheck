@@ -1,10 +1,13 @@
 // A minimal fake DOM for driving main.ts under node --test. The page never loads this file.
 export class El {
-  tag: string; id = ""; hidden = false; textContent = ""; value = ""; disabled = false; className = ""; title = "";
+  tag: string; id = ""; hidden = false; textContent = ""; disabled = false; className = ""; title = "";
   type = ""; name = ""; checked = false; href = "";
   children: any[] = []; attrs: Record<string, string> = {}; dataset: Record<string, string> = {};
   listeners: Record<string, ((e: any) => void)[]> = {};
   classList = { toggle() {}, add() {}, remove() {} };
+  protected v = "";
+  get value() { return this.v; }
+  set value(s: string) { this.v = s; }
   constructor(tag: string, id = "") { this.tag = tag; this.id = id; }
   addEventListener(t: string, f: (e: any) => void) { (this.listeners[t] ??= []).push(f); }
   fire(t: string, extra: Record<string, unknown> = {}) { for (const f of this.listeners[t] ?? []) f({ target: this, preventDefault() {}, ...extra }); }
@@ -14,16 +17,20 @@ export class El {
   append(...c: any[]) { this.children.push(...c); }
   querySelector(sel: string) { return this.querySelectorAll(sel)[0] ?? null; }
   querySelectorAll(sel: string) { return this.children.filter((c) => typeof c === "object" && c.tag === sel); }
-  focus() {}
+  focus() { (globalThis as any).focusedId = this.id; }
   scrollIntoView() {}
 }
-export class FakeInput extends El {}
+export class FakeInput extends El {
+  // Like a real one-line <input>: setting the value drops line breaks.
+  override get value() { return this.v; }
+  override set value(s: string) { this.v = String(s).replace(/[\r\n]/g, ""); }
+}
 
 const IDS = [
   "kc-form", "kc-input", "kc-field", "kc-err", "kc-detect", "kc-label", "kc-note", "kc-alt", "kc-who", "kc-go",
   "kc-manual", "kc-manual-open", "kc-result", "kc-copy", "kc-status", "kc-clear", "kc-res-addr", "kc-flag",
   "kc-title", "kc-body", "kc-do", "kc-do-h", "kc-src", "kc-cta", "kc-next", "kc-share-x", "kc-share-addr",
-  "kc-share-addr-panel", "kc-share-addr-x",
+  "kc-share-addr-panel", "kc-share-addr-x", "kc-share-addr-warn",
 ];
 
 /** Builds the page's elements and browser globals; call before importing main.ts. */

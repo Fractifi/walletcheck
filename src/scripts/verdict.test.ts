@@ -108,10 +108,9 @@ test("the opt-in address share says what the card says, and nothing stronger", a
   const card = (flag: string) => ({ tone: "info", flag, title: "", body: [], actions: [] }) as Parameters<typeof shareAddrText>[0];
   assert.match(shareAddrText(card("Exposed")), /^My address has an exposed public key/);
   assert.match(shareAddrText(card("Exposed, empty")), /^My address has an exposed public key/);
-  assert.match(shareAddrText(card("Not exposed")), /^No transaction from my address has shown its public key so far\./);
-  const answered = { ...card("Exposed"), title: "From your answer: this address has revealed its public key." };
-  assert.match(shareAddrText(answered), /^I checked whether my wallet's public key is already on-chain\./);
+  assert.match(shareAddrText(card("Not exposed")), /^No transaction this page could find has shown my address's public key\./);
   assert.match(shareAddrText(card("Public by design")), /^My address shows its public key by design\./);
+  assert.match(shareAddrText(card("Exposed by design")), /^My address shows its public key by design\./);
   for (const f of ["Not sure yet", "Smart wallet", "No key", "One question"])
     assert.match(shareAddrText(card(f)), /^I checked whether my wallet's public key is already on-chain\./, f);
 });
@@ -125,9 +124,12 @@ test("API-wallet answers: a gap in the lookup is not a clean no, and the cards n
   const gap = obs({ ...asked, retry: true, notes: ["Nothing sent on the 11 chains that answered, but Arbitrum One did not answer, so we cannot tell yet."] });
   const noGap = verdictFor(evmAddr, undefined, "no", gap);
   assert.equal(noGap.tone, "info");
+  assert.equal(noGap.flag, "Not sure yet");
+  assert.match(noGap.source ?? "", /Not settled yet\./);
   assert.match(noGap.body.join(" "), /Arbitrum One did not answer/);
   assert.match(verdictFor(evmAddr, undefined, "unsure", asked).body.join(" "), /bot, script or app/);
-  for (const a of ["yes", "no", "unsure"] as const) assert.match(verdictFor(evmAddr, undefined, a, asked).source ?? "", /Settled by your answer\./, a);
+  for (const a of ["yes", "no"] as const) assert.match(verdictFor(evmAddr, undefined, a, asked).source ?? "", /Settled by your answer\./, a);
+  assert.match(verdictFor(evmAddr, undefined, "unsure", asked).source ?? "", /Not settled yet\./);
 });
 
 test("an answered Hedera card hedges its title; Litecoin Cash names its split date", () => {
@@ -135,4 +137,17 @@ test("an answered Hedera card hedges its title; Litecoin Cash names its split da
   assert.match(verdictFor(hbar, undefined, "no").title, /usually public/);
   assert.equal(verdictFor(hbar, obs({ sent: true, curve: "ed25519" })).title, "On Hedera, your public key is visible by design.");
   assert.match(verdictFor({ chain: "ltc", kind: "p2wpkh", label: "LTC", address: "ltc1q..." }, obs({ sent: false })).body.join(" "), /18 February 2018/);
+});
+
+test("the advice quoted on every card says its author is not affiliated with Greywick Digital", () => {
+  const v = verdictFor(btc, obs({ sent: true }));
+  assert.match(v.actions.join(" "), /Justin Drake \(not affiliated with Greywick Digital\)/);
+});
+
+test("one label per color: a by-design key on the named curve reads 'Exposed by design', others 'Public by design'", () => {
+  const taproot: Detected = { chain: "btc", kind: "p2tr", label: "BTC", address: "bc1p..." };
+  const sol: Detected = { chain: "sol", kind: "account", label: "SOL", address: "7xKX..." };
+  const t = verdictFor(taproot, undefined), s = verdictFor(sol, undefined);
+  assert.deepEqual([t.tone, t.flag], ["bad", "Exposed by design"]);
+  assert.deepEqual([s.tone, s.flag], ["info", "Public by design"]);
 });

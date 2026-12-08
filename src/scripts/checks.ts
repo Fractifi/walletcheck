@@ -332,7 +332,7 @@ async function evm(addr: string): Promise<Observation> {
   if (sentOn.length || delegated || core.role === "signed") return { sent: true, notes, source: seen(hosts) };
 
   const unchecked = [...failed, ...(core.role === "unknown" ? ["Hyperliquid's exchange"] : [])];
-  const gap = `Nothing sent on the ${ok.length} chains that answered, but ${listOf(unchecked)} did not answer, so we cannot tell yet.`;
+  const gap = `Nothing sent on the ${ok.length} chain${ok.length === 1 ? "" : "s"} that answered, but ${listOf(unchecked)} did not answer, so we cannot tell yet.`;
   if (core.role === "agent") {
     // An API wallet signs every order with its own key, but nothing public counts its orders.
     notes.push("On Hyperliquid this is an API wallet. It signs every order it places with its own key, so if it has traded, its key is public. It holds no funds: check the main account's address too.");
@@ -472,7 +472,7 @@ async function hedera(a: string): Promise<Observation> {
     return /^0x0{24}/.test(r.evm_address ?? "")
       ? { sent: false, keyless: true, notes: ["This is a system account with no key, so there is nothing to protect."], source: seen(["mainnet-public.mirrornode.hedera.com"]) }
       : { sent: false, notes: ["This account has no key yet (a hollow account). Its first transaction will publish it."], source: seen(["mainnet-public.mirrornode.hedera.com"]) };
-  const kind = t === "ECDSA_SECP256K1" ? "a secp256k1 key, the curve Drake named" : t === "ED25519" ? "an Ed25519 key" : "a key list";
+  const kind = t === "ECDSA_SECP256K1" ? "a secp256k1 key, the curve the warning named" : t === "ED25519" ? "an Ed25519 key" : "a key list";
   const curve = t === "ECDSA_SECP256K1" ? "secp256k1" : t === "ED25519" ? "Ed25519" : undefined;
   return { sent: true, notes: [`Hedera stores every account's key in public state. This one uses ${kind}.`], source: seen(["mainnet-public.mirrornode.hedera.com"]), curve };
 }

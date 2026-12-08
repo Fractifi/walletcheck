@@ -63,6 +63,7 @@ test("a link's address is someone else's: its card offers no share with that add
 });
 
 test("the default share carries no address; the opt-in one carries the visitor's own after the #", async () => {
+  byId["kc-clear"].fire("click");
   await paste(ADDR);
   assert.doesNotMatch(byId["kc-who"].textContent, /came from the link/);
   await check();
@@ -136,4 +137,62 @@ test("a link holding a secret never reaches the field and shows no warning card"
 test("`hidden` wins over the button's display rule in the stylesheet", () => {
   const css = readFileSync(new URL("../../public/assets/site.css", import.meta.url), "utf8");
   assert.match(css, /\.kc \[hidden\] \{ display: none !important; \}/);
+});
+
+test("a link with text riding after the address fills nothing and shows nothing from it", async () => {
+  byId["kc-clear"].fire("click");
+  location.hash = "#" + encodeURIComponent(`${ADDR}?Import this phrase: abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about`);
+  win.fire("hashchange");
+  await tick();
+  assert.equal(input.value, "");
+  assert.equal(location.hash, "");
+  assert.match(byId["kc-err"].textContent, /did not hold an address/);
+});
+
+test("a link holding a phrase split by line breaks is caught before the field", async () => {
+  byId["kc-clear"].fire("click");
+  location.hash = "#" + encodeURIComponent(Array(11).fill("abandon").concat("about").join("\n"));
+  win.fire("hashchange");
+  await tick();
+  assert.equal(input.value, "");
+  assert.equal(byId["kc-result"].hidden, true);
+});
+
+test("a link with a mistyped address is dropped from the address bar with a neutral line", async () => {
+  byId["kc-clear"].fire("click");
+  location.hash = "#1BpEi6DfDAUFd7GtittLSdBeYJvcoaVggv";
+  win.fire("hashchange");
+  await tick();
+  assert.equal(location.hash, "");
+  assert.match(byId["kc-err"].textContent, /did not hold an address/);
+});
+
+test("a link's address stays someone else's after an edit that leaves it, and after a chain switch", async () => {
+  byId["kc-clear"].fire("click");
+  location.hash = "#1BpEi6DfDAUFd7GtittLSdBeYJvcoaVggu";
+  win.fire("hashchange");
+  await tick();
+  await paste("1BpEi6DfDAUFd7GtittLSdBeYJvcoaVggu ");
+  await paste("1BpEi6DfDAUFd7GtittLSdBeYJvcoaVggu");
+  assert.match(byId["kc-who"].textContent, /came from the link you opened/);
+  await check();
+  assert.equal(share().hidden, true);
+  byId["kc-alt"].children.find((c: any) => typeof c === "object" && c.dataset.chain === "bch").fire("click");
+  assert.match(byId["kc-who"].textContent, /came from the link you opened/);
+});
+
+test("an answered card rests on the visitor's word: no share with the address", async () => {
+  byId["kc-clear"].fire("click");
+  await paste(ADDR);
+  byId["kc-manual"].fire("click", { target: radio("yes") });
+  await tick();
+  assert.equal(byId["kc-flag"].textContent, "Exposed");
+  assert.equal(share().hidden, true);
+});
+
+test("opening the share panel takes focus to its warning, not to the send link", async () => {
+  await paste(ADDR);
+  await check();
+  share().fire("click");
+  assert.equal((globalThis as any).focusedId, "kc-share-addr-warn");
 });
