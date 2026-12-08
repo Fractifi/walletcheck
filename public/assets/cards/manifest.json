@@ -84,16 +84,16 @@
   "png": "433ecae0bd68e7fc"
  },
  "xrp-key-public": {
-  "text": "62bca79d1d394143",
-  "png": "d900a510c9d6fc87"
+  "text": "3ae0b01fbbbffcc2",
+  "png": "4c02701e5e158d25"
  },
  "xrp-hidden": {
   "text": "4f9702c3b0fb330f",
   "png": "6931237f08c60616"
  },
  "ton-key-public": {
-  "text": "e585a110fa21df53",
-  "png": "f46b7965c36a5245"
+  "text": "32cb6492417b6cad",
+  "png": "b67906aafdaa67b4"
  },
  "ton-hidden": {
   "text": "ff6085e616ec47e6",
@@ -104,8 +104,8 @@
   "png": "f4ff623d021bcdd9"
  },
  "hbar-public-by-design": {
-  "text": "0d2c84e8b823d73c",
-  "png": "5a67e1ed548e1f04"
+  "text": "8457eca6f9806611",
+  "png": "2b4b0b3714431c6a"
  },
  "hbar-hidden": {
   "text": "5a76b1c0da635447",
@@ -116,8 +116,8 @@
   "png": "97faa0f18619a630"
  },
  "near-public-by-design": {
-  "text": "fc95213b143ca476",
-  "png": "b68983ab6956d98a"
+  "text": "ee386c485589279c",
+  "png": "3fa9eebc5f5ad7d3"
  },
  "near-hidden": {
   "text": "7e0c98fcb37c7645",
@@ -128,15 +128,15 @@
   "png": "957b6182832cb12a"
  },
  "sol-public-by-design": {
-  "text": "4b3a80137848621d",
-  "png": "e5400e42504bdeac"
+  "text": "5c47e36864d898b0",
+  "png": "508f06029dc69e33"
  },
  "xlm-public-by-design": {
-  "text": "58972b3bc7ed278a",
-  "png": "2f184bba212f09c5"
+  "text": "77d02b479b536f8c",
+  "png": "f56c9ce6cd1554e5"
  },
  "xmr-public-by-design": {
-  "text": "4948efe72c39a821",
-  "png": "1455aec2d29453f5"
+  "text": "a038284fd992ec21",
+  "png": "edd754ec27fd8662"
  }
 }

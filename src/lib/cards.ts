@@ -49,7 +49,7 @@ const WHAT: Record<Status, Pick<Card, "flag" | "tone" | "what" | "sub">> = {
   },
   "key-public": {
     flag: "Key public", tone: "info", what: "public key on-chain",
-    sub: "On a curve the 3 December warning did not name.",
+    sub: "Not the curve the 3 December warning named, but still an elliptic curve.",
   },
   hidden: {
     flag: "Not exposed", tone: "ok", what: "no public key found on-chain",
@@ -61,7 +61,7 @@ const WHAT: Record<Status, Pick<Card, "flag" | "tone" | "what" | "sub">> = {
   },
   "public-by-design": {
     flag: "Public by design", tone: "info", what: "public key shown by design",
-    sub: "On a curve the 3 December warning did not name.",
+    sub: "Not the curve the 3 December warning named, but still an elliptic curve.",
   },
   "post-quantum": {
     flag: "Post-quantum", tone: "ok", what: "controlled only by post-quantum keys",

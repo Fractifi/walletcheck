@@ -367,7 +367,7 @@ async function evm(addr: string): Promise<Observation> {
   notes.push(
     `No transaction from it on the ${ok.length} EVM chains we checked (listed under What we check), and no actions on Hyperliquid's exchange. A transaction on any other EVM chain (X Layer, ZKsync, Blast, Injective and others) reveals the same key, and so does one from a NEAR account at this same 0x address: if it has sent on any of them, treat the key as exposed.`,
     // A near.com passkey account's ID is 0x + 20 bytes of keccak256("p256" || key): no Ethereum key behind it.
-    "A near.com account created with a passkey has a 0x address too, but no Ethereum key, so this result says nothing about it. Its passkey's public key (P-256, a curve the 3 December warning did not name) is published on NEAR once it signs for your Main account.",
+    "A near.com account created with a passkey has a 0x address too, but no Ethereum key, so this result says nothing about it. Its passkey's public key (a P-256 key) is published on NEAR once it signs for your Main account.",
   );
   return { sent: false, notes, source: seen(hosts) };
 }
