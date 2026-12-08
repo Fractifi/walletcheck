@@ -46,7 +46,7 @@ export function shareAddrText(v: Verdict): string {
     : v.flag === "Post-quantum"
     ? "My account is controlled only by post-quantum keys."
     : v.flag.startsWith("Key public")
-    ? "My address's public key is on-chain, on a curve the 3 December warning did not name."
+    ? "My address's public key is on-chain."
     : v.flag === "Not exposed"
       ? "No transaction this page could find has shown my address's public key."
       : "I checked whether my wallet's public key is already on-chain.";
@@ -70,7 +70,7 @@ const NEAR_SWITCH =
 const NEAR_INTENTS = "Tokens it holds inside NEAR Intents (near.com) follow the keys registered there, which this page does not read.";
 
 const NOT_NAMED = (curve: string) =>
-  `The 3 December warning named secp256k1 (the curve behind Bitcoin and Ethereum signatures) and the pairing curves BN254 and BLS12-381. ${curve} was not named. Whether a better attack on one elliptic curve carries over to another is not known, because nobody has published the attack.`;
+  `The 3 December warning named secp256k1 (the curve behind Bitcoin and Ethereum signatures) and the pairing curves BN254 and BLS12-381. ${curve} was not named. Whether a better attack on one elliptic curve carries over to another is not known, because nobody has published the attack. ${curve.replace(/ \(.*/, "")} is built on an elliptic curve too, which a large enough quantum computer could break.`;
 
 // What a green result covers: this address, on the chain (or the two Bitcoin chains) looked up or
 // answered for. A signature with the same key for another coin makes it public too. An 0x lookup's
@@ -152,8 +152,8 @@ export function secretVerdict(kind: Secret, nearOffer = false): Verdict {
     v.body.push(
       nearOffer
         ? "A NEAR implicit account ID looks exactly the same. A NEAR wallet shows it as the account ID; a wallet shows a private key only after you ask it to reveal or export it. If you pasted the account ID, press the button below: it sends the ID from your browser to rpc.mainnet.fastnear.com, which sees your IP address and reads the account's keys. If you are not sure which it is, do not press it."
-        : "A NEAR implicit account ID looks exactly the same. If that is what you pasted: the ID is the Ed25519 public key the account started with, so that key is public, on a curve the 3 December warning did not name. This one cannot be looked up: a NEAR account ID that a key can control is in lower case and spells out a valid Ed25519 key, and this text does not.",
-      "The 64-hex ID NEAR Intents (near.com) uses for a Solana, TON or Stellar wallet looks the same: it is that wallet's Ed25519 public key, public on NEAR once the account is used, on a curve the 3 December warning did not name. Paste the wallet's own address instead.",
+        : "A NEAR implicit account ID looks exactly the same. If that is what you pasted: the ID is the Ed25519 public key the account started with, so that key is public. This one cannot be looked up: a NEAR account ID that a key can control is in lower case and spells out a valid Ed25519 key, and this text does not.",
+      "The 64-hex ID NEAR Intents (near.com) uses for a Solana, TON or Stellar wallet looks the same: it is that wallet's Ed25519 public key, public on NEAR once the account is used. Paste the wallet's own address instead.",
     );
     v.actions[0] = "If it is a private key and anyone else could have seen it, move your coins to a new wallet with a new recovery phrase now.";
   }
@@ -177,7 +177,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
       tone: "info", flag: "Not public", title: "Canton keys are not published to the whole internet.",
       body: [
         "A Canton party ID ends in the fingerprint of its namespace key. The keys themselves are in topology transactions that every member of the synchronizer can read, but no public explorer shows them.",
-        "Most Canton keys are Ed25519 or P-256, which the 3 December warning did not name. A node that chose secp256k1 keys is on the curve it did name.",
+        "Most Canton keys are Ed25519 or P-256, and a node may choose secp256k1, the curve the 3 December warning named. All three are elliptic curves that a large enough quantum computer could break.",
       ],
       actions: ["Ask your validator or wallet provider which key type your party uses and how they would rotate it.", CALM],
       link: { text: "See our post-quantum PoC", href: "/canton-pq" },
@@ -245,7 +245,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
                 "That is how Hedera works: the key is visible from the day the account is created.",
                 ...(obs
                   ? []
-                  : ["Your answer does not change that. Only an account created by a payment to an EVM address has no key until it first signs. Press Check to see which key this one uses: ECDSA keys are on the curve the 3 December warning named, Ed25519 keys are not."]),
+                  : ["Your answer does not change that. Only an account created by a payment to an EVM address has no key until it first signs. Press Check to see which key this one uses: ECDSA keys are on the curve the 3 December warning named; Ed25519 keys are on another elliptic curve."]),
               ]
             : d.chain === "near"
               ? [
@@ -254,7 +254,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
                   NEAR_INTENTS,
                   ...(obs
                     ? obs.curve === "Ed25519" ? [NOT_NAMED("Ed25519")] : []
-                    : ["Your answer does not change that. Press Check to see which kinds of key this account uses: secp256k1 keys are on the curve the 3 December warning named, Ed25519 keys are not, and ML-DSA-65 keys are post-quantum."]),
+                    : ["Your answer does not change that. Press Check to see which kinds of key this account uses: secp256k1 keys are on the curve the 3 December warning named, Ed25519 keys are on another elliptic curve, and ML-DSA-65 keys are post-quantum."]),
                 ]
             : [
                 d.chain === "tao"
@@ -431,7 +431,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
         : named
           ? [CALM, BIG, moveAdvice(d, obs?.xrplKey), SCAM]
           : curve === "unknown"
-          ? [CALM, "In your wallet, check which kind of key signs for this account. An Ed25519 key is on a curve the 3 December warning did not name; a secp256k1 key is on the curve it named.", SCAM]
+          ? [CALM, "In your wallet, check which kind of key signs for this account. A secp256k1 key is on the curve the 3 December warning named; an Ed25519 key is on another elliptic curve.", SCAM]
           : [`Watch ${name}'s official channels. If a key upgrade is needed, your wallet will tell you how to move.`, CALM, SCAM],
       next: obs?.next,
       source,

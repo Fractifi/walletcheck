@@ -1,7 +1,7 @@
 // Post-build checks on dist/: the things a browser hides and the privacy promise depends on.
 //   npm run check   (builds first)
 // Exit 1 on any failure.
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { CARDS } from "../src/lib/cards.ts";
 
 const fails = [];
@@ -73,6 +73,13 @@ for (const m of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
 }
 for (const m of html.matchAll(/<link[^>]+href="(https?:[^"]+)"/g))
   if (!m[1].startsWith("https://pubkeycheck.greywick.digital/")) bad(`link to another site's resource in ${name}: ${m[1]}`);
+}
+
+// "A curve the warning did not name" read as clearing Ed25519 and P-256. News coverage of the 2 December
+// NSA advisory says it flags EdDSA and curves other than P-384 and P-521: no page or script says it.
+for (const f of [...pages.map(([n]) => n), ...readdirSync(new URL("../dist/_astro/", import.meta.url)).filter((n) => n.endsWith(".js")).map((n) => `_astro/${n}`)]) {
+  const p = new URL(`../dist/${f}`, import.meta.url);
+  if (existsSync(p) && /did not name/i.test(readFileSync(p, "utf8"))) bad(`${f} says the warning "did not name" a curve, which reads as clearing it`);
 }
 
 // Every local asset each page references exists.

@@ -251,7 +251,7 @@ test("NEAR implicit: the ID is its first key; once that key is removed, the page
   assert.match(rotated.notes[0], /implicit account: its ID is the Ed25519 public key it was created with/);
   assert.match(rotated.notes[1], /no longer controls the account.*keep the account open/);
   // Ed25519 is not cleared: the 2 December NSA advisory lists EdDSA among what to inventory.
-  assert.doesNotMatch(rotated.notes.join(" "), /did not name/);
+  assert.doesNotMatch(rotated.notes.join(" "), /did not name|was not named/);
   const original = await run([FA(IMPLICIT_KEY), FA(PQ)]);
   assert.equal(original.curve, "Ed25519");
   assert.match(original.notes[0], /implicit account/);
@@ -268,7 +268,7 @@ test("NEAR implicit: no account yet means its key is public anyway", async () =>
   const o = await lookup(nearAcct(IMPLICIT, "implicit"));
   assert.equal(o.missing, true);
   assert.match(o.notes.join(" "), /A payment to it would create one controlled by the Ed25519 key the ID spells out/);
-  assert.doesNotMatch(o.notes.join(" "), /did not name/);
+  assert.doesNotMatch(o.notes.join(" "), /did not name|was not named/);
 });
 
 test("NEAR: a funded 0u account that is not set up yet has published no key", async () => {
@@ -557,5 +557,5 @@ test("EVM: a green 0x result counts the chains it checked, names some it did not
   const notes = (await lookup(evm)).notes.join(" ");
   assert.match(notes, new RegExp(`on the ${EVM_CHAINS.length} EVM chains we checked \\(listed under What we check\\)`));
   assert.match(notes, /X Layer, ZKsync, Blast, Injective and others\) reveals the same key, and so does one from a NEAR account at this same 0x address/);
-  assert.match(notes, /created with a passkey has a 0x address too, but no Ethereum key, so this result says nothing about it\. Its passkey's public key \(P-256/);
+  assert.match(notes, /created with a passkey has a 0x address too, but no Ethereum key, so this result says nothing about it\. Its passkey's public key \(a P-256 key\) is published/);
 });
