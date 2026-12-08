@@ -9,7 +9,8 @@ export const RANKED_ON = "7 December 2026";
 const EVM = `Paste the 0x address that holds it: checked on ${EVM_CHAINS.length} EVM chains`;
 const EVM_TOKEN = (chains: string) => `A token on ${chains}. ${EVM}`;
 
-export const COINS: { rank: number; name: string; ticker: string; curve: string; check: string }[] = [
+// `link` adds a link after the check text, to another page of this site.
+export const COINS: { rank: number; name: string; ticker: string; curve: string; check: string; link?: { text: string; href: string } }[] = [
   { rank: 1, name: "Bitcoin", ticker: "BTC", curve: "secp256k1", check: "Looked up: has the address, or the same key on Bitcoin Cash, ever spent. Taproot (bc1p) shows its key by design" },
   { rank: 2, name: "Ethereum", ticker: "ETH", curve: "secp256k1", check: `Looked up: has the address sent a transaction, on ${EVM_CHAINS.length} EVM chains` },
   { rank: 3, name: "Tether", ticker: "USDT", curve: "secp256k1", check: "A token on Ethereum, TRON and others. Paste the 0x or T address that holds it" },
@@ -31,7 +32,7 @@ export const COINS: { rank: number; name: string; ticker: string; curve: string;
   { rank: 19, name: "Bitcoin Cash", ticker: "BCH", curve: "secp256k1", check: "Looked up: has the address, or the same key on Bitcoin, ever spent" },
   { rank: 20, name: "NEAR Protocol", ticker: "NEAR", curve: "Ed25519, secp256k1 or ML-DSA-65 (post-quantum)", check: "Looked up for named (.near, .tg, .sweat, .aurora, .kaiching), 0s and 0u accounts: which kinds of key can move the funds. A 64-hex implicit ID looks like a private key, so it is sent only when it could be an ID and you press the button that says it is one. A near.com account is checked by its wallet's own address" },
   { rank: 21, name: "Tether Gold", ticker: "XAUt", curve: "secp256k1", check: EVM_TOKEN("Ethereum (also TRON)") },
-  { rank: 22, name: "Canton", ticker: "CC", curve: "Ed25519 or P-256 (secp256k1 and P-384 possible)", check: "Explained: party keys are visible to synchronizer members, not the public" },
+  { rank: 22, name: "Canton", ticker: "CC", curve: "Ed25519 or P-256 (secp256k1, P-384 and ML-DSA-65 possible)", check: "Explained: party keys are visible to synchronizer members, not the public.", link: { text: "See our post-quantum PoC", href: "/canton-pq" } },
   { rank: 23, name: "Ripple USD", ticker: "RLUSD", curve: "secp256k1", check: "A token on the XRP Ledger and Ethereum. Paste the r or 0x address that holds it" },
   { rank: 24, name: "Litecoin", ticker: "LTC", curve: "secp256k1", check: "Looked up: has the address ever spent. ltc1p and MWEB show their keys by design" },
   { rank: 25, name: "Avalanche", ticker: "AVAX", curve: "secp256k1", check: "C-Chain (0x): looked up with the EVM chains. X/P-Chain (avax1): looked up" },

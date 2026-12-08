@@ -116,3 +116,6 @@
 }
 /* The example result page: a long address wraps. */
 .kc-hash { word-break: break-all; }
+#canton-pq .tbl-wrap, #canton-pq .tbl-wrap + .kc-prose { margin-top: 24px; }
+#canton-pq td.mono { word-break: break-all; }
+.kc-more { margin: 0; }

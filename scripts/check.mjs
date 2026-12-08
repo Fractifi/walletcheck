@@ -51,7 +51,11 @@ const load = (p) => {
 for (const m of demo.matchAll(/<script[^>]*\ssrc="(\/_astro\/[^"]+)"/g)) load(m[1]);
 for (const [p, js] of loaded)
   if (/mempool\.space|publicnode\.com|haskoin|fastnear/.test(js)) bad(`demo loads ${p}, which names an explorer: the example must make no lookup`);
-const pages = [["index.html", html], ["demo.html", demo], ...CARDS.map((c) => [`r/${c.slug}.html`, existsSync(new URL(`../dist/r/${c.slug}.html`, import.meta.url)) ? readFileSync(new URL(`../dist/r/${c.slug}.html`, import.meta.url), "utf8") : ""])];
+// The Canton proof of concept's own page: its own canonical, one h1.
+const pq = readFileSync(new URL("../dist/canton-pq.html", import.meta.url), "utf8");
+if (!/<link rel="canonical" href="https:\/\/pubkeycheck\.greywick\.digital\/canton-pq"/.test(pq)) bad("canton-pq canonical is not https://pubkeycheck.greywick.digital/canton-pq");
+if ((pq.match(/<h1[\s>]/g) ?? []).length !== 1) bad("canton-pq must have one <h1>");
+const pages = [["index.html", html], ["demo.html", demo], ["canton-pq.html", pq], ...CARDS.map((c) => [`r/${c.slug}.html`, existsSync(new URL(`../dist/r/${c.slug}.html`, import.meta.url)) ? readFileSync(new URL(`../dist/r/${c.slug}.html`, import.meta.url), "utf8") : ""])];
 for (const [name, html] of pages) {
 for (const needle of ["googletagmanager", "google-analytics.com", "gtag(", "reb2b", "plausible.io", "posthog", "cdn.segment.com", "hotjar"])
   if (html.toLowerCase().includes(needle)) bad(`tracker string in ${name}: ${needle}`);

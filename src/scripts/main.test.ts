@@ -165,3 +165,13 @@ test("before Check, an address kept private is pointed to the question; a NEAR a
   assert.match(byId["kc-who"].textContent, /It can only be checked with a lookup\./);
   assert.doesNotMatch(byId["kc-who"].textContent, /Answer one question/);
 });
+
+test("a Canton party's card links to the post-quantum PoC page, and the next card drops the link", async () => {
+  await paste("alice::1220" + "ab".repeat(32));
+  await check();
+  assert.equal(byId["kc-more"].hidden, false);
+  assert.deepEqual([byId["kc-more-a"].textContent, byId["kc-more-a"].href], ["See our post-quantum PoC", "/canton-pq"]);
+  await paste("1BpEi6DfDAUFd7GtittLSdBeYJvcoaVggu");
+  await check();
+  assert.equal(byId["kc-more"].hidden, true);
+});
