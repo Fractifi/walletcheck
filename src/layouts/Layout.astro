@@ -16,7 +16,7 @@ const SITE = "https://pubkeycheck.greywick.digital";
 const ogUrl = card ? `${SITE}/r/${card.slug}` : `${SITE}${path ?? "/"}`;
 // A card page is its own page, kept out of search by noindex: one signal, so its canonical is itself.
 const canonical = ogUrl;
-const ogImage = card ? `${SITE}/assets/cards/${card.slug}.png?v=${cardHash(card)}` : `${SITE}/assets/og.png?v=2026-12-08b`;
+const ogImage = card ? `${SITE}/assets/cards/${card.slug}.png?v=${cardHash(card)}` : `${SITE}/assets/og.png?v=2026-12-08c`;
 const ogAlt = card ? `${card.who} ${card.what}. ${card.flag}. ${card.sub} Check yours at pubkeycheck.greywick.digital.` : Astro.props.ogAlt;
 const jsonLd = JSON.stringify(path ? {
   "@context": "https://schema.org",
@@ -84,7 +84,7 @@ const MARK = "M231.71 103A113 113 0 1 0 231.03 141A113 113 0 0 0 232.84 126H122.
             <svg viewBox="0 0 240 240" aria-hidden="true"><path fill="currentColor" d={MARK} /></svg>
             <span>Greywick Digital</span>
           </a>
-          <a class="btn btn-secondary" href="https://greywick.digital/">greywick.digital</a>
+          <a class="btn btn-secondary" href="https://greywick.digital/post-quantum"><span class="wc-nav-l">Post-quantum migration service</span><span class="wc-nav-s">Migration service</span></a>
         </div>
       </header>
       <slot />

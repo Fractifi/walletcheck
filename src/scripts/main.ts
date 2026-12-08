@@ -18,7 +18,7 @@ const LINK_NOTE = "This address came from the link you opened, so it is probably
 
 const CHECKSUM = "This looks like an address with a typo: its checksum does not match. Copy it again from your wallet.";
 const NAME = "Names like this are not looked up, because that would send the name to another service. Paste the address your wallet shows for it.";
-const UNKNOWN = "We do not recognize this format. The table below lists every coin the check covers.";
+const UNKNOWN = "We do not recognize this format. \"Which coins we check\", further down, lists every coin the check covers.";
 const SAFE_OWNER =
   "As an owner of a smart contract wallet, it signs that wallet's transactions off-chain, and the signatures are published inside the wallet's own transactions. If it has signed one, its key is public even though it never sent a transaction itself.";
 
@@ -104,9 +104,37 @@ function init() {
     manualOpen.setAttribute("aria-expanded", String(keepOpen));
   };
 
+  // While a lookup runs, a short list of what is happening takes the hero's place.
+  const load = $("kc-load");
+  const steps = $("kc-steps");
+  const bar = $("kc-bar");
+  const step = (n: number) => {
+    if (!steps) return;
+    Array.from(steps.children).forEach((li, i) => (li.className = i < n ? "done" : i === n ? "on" : ""));
+    if (bar) bar.style.width = `${Math.round(((n + 1) / steps.children.length) * 100)}%`;
+  };
+  const showLoad = (d: Detected) => {
+    if (!load || !steps) return;
+    const end = tail(d.address);
+    const loadAddr = $("kc-load-addr");
+    if (loadAddr) loadAddr.textContent = end ? `${CHAIN_NAMES[d.chain]}, address ending ${end}` : `${CHAIN_NAMES[d.chain]} account`;
+    steps.replaceChildren(
+      // The box above already names the chain picked under "Also valid on"; d.label is the format's first chain.
+      ...[`Recognized as ${label.textContent || d.label}`, `Asking ${list(providersFor(d))}`, "Reading the answer"].map((t) => Object.assign(document.createElement("li"), { textContent: t })),
+    );
+    step(1);
+    load.hidden = false;
+    load.focus({ preventScroll: true });
+    load.scrollIntoView({ block: "nearest" });
+  };
+  // Long enough to read the steps; none in tests (no matchMedia) or with reduced motion.
+  const pace = typeof matchMedia === "function" && !matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 0;
+  const pause = (ms: number) => (ms * pace > 0 ? new Promise<void>((r) => setTimeout(r, ms * pace)) : Promise.resolve());
+
   const idle = () => {
     go.disabled = false;
     go.textContent = "Check address";
+    if (load) load.hidden = true;
   };
 
   const disclose = (d: Detected) => {
@@ -215,7 +243,15 @@ function init() {
     go.disabled = true;
     go.textContent = answer ? "Working it out" : "Checking";
     try {
-      let obs = answer || modeFor(target) !== "lookup" ? undefined : await lookup(target);
+      const lookingUp = !answer && modeFor(target) === "lookup";
+      const started = Date.now();
+      if (lookingUp) showLoad(target);
+      let obs = lookingUp ? await lookup(target) : undefined;
+      if (lookingUp && my === seq) {
+        await pause(700 - (Date.now() - started));
+        if (my === seq) step(2);
+        await pause(450);
+      }
       if (my !== seq) return;
       // An owner that never sent a transaction may still have signed for the wallet: not a "no".
       if (obs && ownerCheck && obs.sent === false) obs = { ...obs, sent: null, notes: [...obs.notes, SAFE_OWNER] };
@@ -367,6 +403,8 @@ function init() {
     $("kc-src")!.textContent = v.source ?? "";
     // The offer sits under a real result: not under a refused secret, and not between a card and its question.
     $("kc-cta")!.hidden = !address || !!v.ask || v.flag === "No account";
+    // "Your address was never sent" belongs under a checked address, not under a refused secret.
+    $("kc-side-note")!.hidden = !address;
     const next = $("kc-next")!;
     const toCheck = v.next ?? (ownerCheck ? owners : []);
     next.replaceChildren(
@@ -415,10 +453,11 @@ function init() {
     shareAddr?.setAttribute("aria-expanded", "false");
     const addrLink = $<HTMLAnchorElement>("kc-share-addr-x");
     if (addrLink) addrLink.href = withAddr ? `https://x.com/intent/post?text=${encodeURIComponent(shareAddrText(v))}&url=${encodeURIComponent(`${card ? page : `${base}/`}#${encodeURIComponent(withAddr)}`)}` : "#";
+    if (load) load.hidden = true;
     result.hidden = false;
     if (focus) {
       result.focus({ preventScroll: true });
-      result.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      ($("kc-top") ?? result).scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }
 }
@@ -428,3 +467,11 @@ const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1)
 const tail = (a: string) => (a.length > 12 && !a.includes(".") ? a.slice(-4) : "");
 
 init();
+
+// Links to a folded section ("+43 more", "How it works") open it.
+document.querySelectorAll?.("a[data-open]").forEach((a) =>
+  a.addEventListener("click", () => {
+    const t = document.getElementById((a.getAttribute("href") ?? "").slice(1));
+    if (t instanceof HTMLDetailsElement) t.open = true;
+  }),
+);
