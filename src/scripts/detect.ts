@@ -5,7 +5,7 @@
 //    has one, so a typo never turns into a lookup of a stranger's address.
 import {
   BTC_ALPHABET, XRP_ALPHABET, base58Decode, base58check, bech32Decode, segwitDecode,
-  cashaddrDecode, cashaddrEncode, eip55, crc16xmodem, base32Decode, base64Decode,
+  cashaddrDecode, cashaddrEncode, eip55, crc16xmodem, base32Decode, base64Decode, onEd25519Curve,
 } from "./encoding.ts";
 
 export type ChainId =
@@ -175,7 +175,8 @@ export async function detect(raw: string): Promise<Detection> {
   if (/^0\.0\.\d+(-[a-z]{5})?$/.test(s))
     return { ok: true, found: { chain: "hbar", kind: "account", address: s.replace(/-[a-z]{5}$/, ""), label: "Hedera account (0.0.x)" } };
   // NEAR account IDs are 2 to 64 characters; a - or _ only joins two letters or digits (nearcore AccountId).
-  if (s.length <= 64 && /^(?:(?:[a-z\d]+[-_])*[a-z\d]+\.)+(?:near|tg)$/.test(s))
+  // The endings are the top-level accounts that hand out names (each read on NEAR mainnet, 8 December 2026).
+  if (s.length <= 64 && /^(?:(?:[a-z\d]+[-_])*[a-z\d]+\.)+(?:near|tg|sweat|aurora|kaiching)$/.test(s))
     return { ok: true, found: { chain: "near", kind: "named", address: s, label: "NEAR named account" } };
   // NEAR deterministic (NEP-616) and universal (NEP-655) account IDs: hashes, with no checksum.
   if (/^0s[0-9a-f]{40}$/.test(s))
@@ -225,7 +226,9 @@ export async function detect(raw: string): Promise<Detection> {
     if (bytes && s.length === 48 && s.startsWith("5") && bytes.length === 35 && bytes[0] === 42)
       return { ok: true, found: { chain: "tao", kind: "ss58", address: s, label: "Bittensor or another Substrate chain (5...)" } };
     if (bytes && bytes.length === 32 && s.length >= 32 && s.length <= 44)
-      return { ok: true, found: { chain: "sol", kind: "account", address: s, label: "Solana (base58, 32 bytes)" } };
+      return onEd25519Curve(bytes)
+        ? { ok: true, found: { chain: "sol", kind: "account", address: s, label: "Solana (base58, 32 bytes)" } }
+        : { ok: true, found: { chain: "sol", kind: "program", address: s, label: "Solana program address (no key)" } };
     if (body === null && s.length >= 25 && s.length <= 35 && /^[13LMDA9tTr]/.test(s)) return { ok: false, reason: "checksum" };
   }
   return { ok: false, reason: "unknown" };

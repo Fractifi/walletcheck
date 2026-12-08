@@ -506,3 +506,23 @@ test("XRPL: a key is found by its hash where it signed, and Ed25519 only when ev
     assert.match(none.notes.join(" "), /multi-signature signers leaves no history of its own/);
   }
 });
+
+test("TRON: a key that has not sent here may still be public as an Ethereum key or through NEAR Intents", async () => {
+  const t: Detected = { chain: "tron", kind: "account", label: "TRON", address: "TByCTtoVRLwQYdiaGwTocCjWLN6g3KHePD" };
+  stub({ "api.trongrid.io": () => json({ success: true, data: [] }) });
+  const o = await lookup(t);
+  assert.equal(o.sent, false);
+  assert.match(o.notes.join(" "), /Ethereum-style key.*near\.com or another NEAR Intents app/);
+  stub({ "api.trongrid.io": () => json({ success: true, data: [{}] }) });
+  assert.deepEqual(await lookup(t), { sent: true, notes: [], source: "Looked up just now on api.trongrid.io, from your browser." });
+});
+
+test("EVM: a green 0x result names every chain it checked, the chains it did not, NEAR and near.com passkeys", async () => {
+  stub({ "*.publicnode.com": rpc("0x0"), "api.hyperliquid.xyz": core("missing") });
+  const notes = (await lookup(evm)).notes.join(" ");
+  assert.match(notes, new RegExp(`on the ${EVM_CHAINS.length} chains we checked`));
+  for (const c of EVM_CHAINS) assert.ok(notes.includes(c.name), c.name);
+  assert.match(notes, /X Layer, ZKsync, Blast, Injective and others/);
+  assert.match(notes, /near\.com or another NEAR Intents app/);
+  assert.match(notes, /created with a passkey has a 0x address too, but no Ethereum key/);
+});

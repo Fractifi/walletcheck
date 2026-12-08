@@ -81,6 +81,15 @@ export const EVM_CHAINS: { name: string; host: string; id: number }[] = [
   { name: "Linea", host: "linea-rpc.publicnode.com", id: 59144 },
   { name: "Gnosis", host: "gnosis-rpc.publicnode.com", id: 100 },
   { name: "Sonic", host: "sonic-rpc.publicnode.com", id: 146 },
+  // Added 8 December 2026: each answered chain ID, nonce and code, with CORS, three times out of three.
+  { name: "Scroll", host: "scroll-rpc.publicnode.com", id: 534352 },
+  { name: "Mantle", host: "mantle-rpc.publicnode.com", id: 5000 },
+  { name: "Celo", host: "celo-rpc.publicnode.com", id: 42220 },
+  { name: "opBNB", host: "opbnb-rpc.publicnode.com", id: 204 },
+  { name: "Unichain", host: "unichain-rpc.publicnode.com", id: 130 },
+  { name: "Taiko", host: "taiko-rpc.publicnode.com", id: 167000 },
+  { name: "Berachain", host: "berachain-rpc.publicnode.com", id: 80094 },
+  { name: "Soneium", host: "soneium-rpc.publicnode.com", id: 1868 },
 ];
 export const EVM_CHAIN_NAMES = EVM_CHAINS.map((c) => c.name);
 
@@ -356,7 +365,9 @@ async function evm(addr: string): Promise<Observation> {
     return { sent: null, retry: true, notes, source: seen(hosts) };
   }
   notes.push(
-    `No transaction from it on the ${ok.length} chains we checked (${ok.map((r) => r.c.name).join(", ")}), and no actions on Hyperliquid's exchange. A transaction on any other EVM chain (X Layer, ZKsync, Scroll, Mantle and others) reveals the same key, and so does signing with it on NEAR, from a NEAR account at this same 0x address or for NEAR Intents: if you have used it there, treat it as exposed.`,
+    `No transaction from it on the ${ok.length} chains we checked (${ok.map((r) => r.c.name).join(", ")}), and no actions on Hyperliquid's exchange. A transaction on any other EVM chain (X Layer, ZKsync, Blast, Injective and others) reveals the same key. So does using it on NEAR: from a NEAR account at this same 0x address, or with near.com or another NEAR Intents app, which publish some of what you sign on NEAR. If you have done either, treat the key as exposed.`,
+    // A near.com passkey account's ID is 0x + 20 bytes of keccak256("p256" || key): no Ethereum key behind it.
+    "A near.com account created with a passkey has a 0x address too, but no Ethereum key: a passkey uses P-256, a curve the 3 December warning did not name.",
   );
   return { sent: false, notes, source: seen(hosts) };
 }
@@ -408,7 +419,13 @@ async function tron(a: string): Promise<Observation> {
   if (!r.success || !Array.isArray(r.data)) throw new LookupError("api.trongrid.io gave no answer");
   return {
     sent: r.data.length > 0,
-    notes: r.data.length ? [] : ["A key that only ever signed for another account (as a multisig or permission signer) would not show here."],
+    notes: r.data.length
+      ? []
+      : [
+          "A key that only ever signed for another account (as a multisig or permission signer) would not show here.",
+          // The 20 bytes after TRON's 0x41 are the Ethereum address of the same key.
+          "A TRON key is an Ethereum-style key. If this one was also imported into an Ethereum wallet, its 0x address there is the same key: check that one too. And if you used this wallet with near.com or another NEAR Intents app, some of what you signed there is published on NEAR, where anyone can work out the key: treat it as exposed.",
+        ],
     source: seen(["api.trongrid.io"]),
   };
 }
@@ -587,7 +604,7 @@ async function ton(a: string): Promise<Observation> {
   if (!r.ok || !r.result?.account_state) throw new LookupError("toncenter.com gave no answer");
   const state = r.result.account_state;
   if (state === "active" || state === "frozen")
-    return { sent: true, notes: ["The wallet contract is deployed, and its public key is stored in its on-chain data."], source: seen(["toncenter.com"]) };
+    return { sent: true, notes: ["The wallet contract has been deployed, which published its public key on-chain."], source: seen(["toncenter.com"]) };
   if (state !== "uninitialized") throw new LookupError(`toncenter.com reported an account state we do not know (${state.slice(0, 20)})`);
   return { sent: false, notes: ["The wallet contract has not been deployed yet, so only a hash of its key is public. Its first outgoing transfer deploys it."], source: seen(["toncenter.com"]) };
 }
@@ -710,7 +727,7 @@ const N_CONTRACT = "Its contract code can move its funds, in the ways that code 
 const N_CODE_TOO = "It also runs contract code, which can move its funds in the ways that code allows, whichever keys it holds.";
 const N_LOCKED = "It has no full-access key and no contract, so no key can send its NEAR.";
 const N_UNINIT = "This 0u account has received funds but has not been set up yet. Its address holds only a hash of its keys, and they become public when it is set up.";
-const N_MISSING_NAMED = "Check the name against your wallet. A NEAR name exists only once it has been created, and this page looked on NEAR mainnet.";
+const N_MISSING_NAMED = "Check the name against your wallet. A NEAR name exists only once it has been created, and this page looked on NEAR mainnet. A near.com account is not a NEAR account: if you signed in with a wallet, your near.com address is that wallet's own address, so check that.";
 const N_MISSING_0S = "A 0s address belongs to a contract account, and none has been deployed at this one yet. Such an account starts with no key: its contract controls it.";
 
 const nearCurve = (pk: unknown) =>

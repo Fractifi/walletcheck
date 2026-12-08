@@ -29,6 +29,10 @@ const DRAKE_1 = 'https://x.com/drakefjustin/status/2128545577956782355';
 const EF_BLOG = 'https://blog.ethereum.org/2026/12/06/bn254-security-warning';
 const LABS = 'https://www.anthropic.com/news/joint-statement-cryptography';
 const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exposed-supply/';
+// Each project's own post of 6 December 2026, read from the X API on 8 December.
+const PRIVACY_POOLS = 'https://x.com/0xprivacypools/status/2129629164882006054';
+const RAILGUN = 'https://x.com/RAILGUN_Project/status/2129601273343402406';
+const LEDGER = 'https://www.ledger.com/quantum-resistance';
 ---
 
 
@@ -123,7 +127,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
         <p>On 3 December 2026, Ethereum researcher Justin Drake <a class="link-u" href={DRAKE_1} target="_blank" rel="noopener noreferrer">wrote</a> that an improved classical attack had been found on elliptic curve discrete log, the math behind Bitcoin and Ethereum signatures. He named secp256k1, the curve both use, and said the pairing curves BN254 and BLS12-381 are even more exposed. For holdings under $10M he said no action is currently required. He is not affiliated with Greywick Digital and has not reviewed this page.</p>
         <p>Most addresses hide their public key behind a hash until they first send coins. Some show it from the start. An attacker can only start from a key that is public, so that is the line this page checks. About 6 million bitcoin, 30% of supply, already sat in outputs with a visible key in May 2026, by <a class="link-u" href={GLASSNODE} target="_blank" rel="noopener noreferrer">Glassnode's count</a>.</p>
         <p>Nothing has been shown in public. The attack is unpublished, and Drake calls his estimate of its cost a speculative best guess. On 5 December, <a class="link-u" href={LABS} target="_blank" rel="noopener noreferrer">Anthropic and OpenAI said</a> their researchers had found weaknesses in some of the cryptography that protects the internet, that these are not an immediate threat to the public, and that they are not publishing their methods. They named no curve.</p>
-        <p>For people holding coins for others, or holding a lot, Drake's advice is different: stop exposing keys, use a fresh address for every spend, and move within weeks. He suggests 8 to 12.</p>
+        <p>For anyone who holds coins for others, Drake's advice is different: stop exposing keys by using a fresh address for every spend, and migrate within weeks. He suggests 8 to 12. He gave no separate advice to individuals holding more than $10M. This page suggests the same plan to them, because he says the largest holdings are most at risk.</p>
         <p>The full timeline, from the US agencies' call on 2 December to the <a class="link-u" href={EF_BLOG} target="_blank" rel="noopener noreferrer">Ethereum Foundation's warning on 6 December</a>, is on <a class="link-u" href={PQ_URL} target="_blank" rel="noopener">our post-quantum migration page</a>.</p>
       </div>
     </div>
@@ -146,7 +150,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
         <ul class="bullets kc-list">
           <li>Withdraw to a wallet you control, with a fresh address for each withdrawal, as <a class="link-u" href={EF_BLOG} target="_blank" rel="noopener noreferrer">the Foundation advises</a>.</li>
           <li>Find the Tornado Cash interface through several current project channels yourself. We link to none, because fake ones are circulating.</li>
-          <li>RAILGUN and Privacy Pools also use BN254 and have said there is no rush. Follow their own announcements.</li>
+          <li>RAILGUN and Privacy Pools also depend on BN254. <a class="link-u" href={PRIVACY_POOLS} target="_blank" rel="noopener noreferrer">Privacy Pools says</a> there is no rush to withdraw, at this time. <a class="link-u" href={RAILGUN} target="_blank" rel="noopener noreferrer">RAILGUN says</a> no specific vulnerability has been detailed or proven, and that it has an upgrade path if one is. Follow their own announcements.</li>
           <li>This page cannot see what you hold in a pool: your note, not your address, controls a deposit.</li>
         </ul>
       </div>
@@ -186,9 +190,9 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
       <div class="kc-prose" data-rv>
         <ul class="bullets kc-list">
           <li>The check runs in your browser. Your address is never sent to our servers and never saved by us. Share on X posts which coin you checked and what the check found (or a general line), never the address. A rare result can still narrow down which address it is. The address goes into a link only if you choose Share with my address and then open X, which sends it to X. In that link it sits after the #, so our servers still never see it, though a browser that opens the link keeps it in its history. Like any website, our host logs your IP address when this page loads.</li>
-          <li>To look an address up, your browser asks public block explorers directly: one or two services, which the page names before you press the button. They see your IP address and the address, as they would if you visited them yourself. Use a VPN or Tor if that matters to you.</li>
+          <li>To look an address up, your browser asks public block explorers directly: one or two services, which the page names before you press the button. They, and the network company in front of each (often Cloudflare), see your IP address and the address, as they would if you visited them yourself, and may keep logs. publicnode.com is run by Allnodes. Typing or pasting sends nothing: only pressing the button does. Use a VPN or Tor if that matters to you.</li>
           <li>This page loads no analytics, no advertising pixel and no tracker, and sets no cookies. Its Content-Security-Policy header lets your browser connect only to the explorers it names. You can read that header in your browser's developer tools.</li>
-          <li>Rather not ask any explorer? For most coins, use <em>Answer one question instead</em>. The answer is worked out on this page. NEAR and Hedera keys can only be read with a lookup.</li>
+          <li>Rather not ask any explorer, for example because you have never shared this address? For most coins, use <em>Answer one question instead</em>. The answer is worked out on this page. NEAR and Hedera keys can only be read with a lookup.</li>
           <li>The <a href={REPO} rel="noopener">source code is public on GitHub</a>, so anyone can check what this page does with an address.</li>
         </ul>
       </div>
@@ -206,7 +210,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
       <div class="kc-prose" data-rv>
         <ul class="bullets kc-list">
           <li>No real check, migration or support desk asks for your recovery phrase, private key or Tornado Cash note, or for you to connect and sign with your wallet. This page asks for none of them. Enter a Tornado Cash note only into an interface you trust, to withdraw, and nowhere else.</li>
-          <li>Letters about a &ldquo;quantum security update&rdquo; that send you to a QR code or ask for your recovery phrase are scams. Ledger has warned about exactly these.</li>
+          <li>Letters about a &ldquo;quantum security update&rdquo; that send you to a QR code or ask for your recovery phrase are scams. <a class="link-u" href={LEDGER} target="_blank" rel="noopener noreferrer">Ledger has warned</a> about exactly these.</li>
           <li>Ignore links in direct messages, replies and search ads. Type the address of any service yourself.</li>
           <li>Coins on an exchange are under the exchange's keys. There is nothing for you to check by address: follow the exchange's own announcements.</li>
           <li>If something has already gone wrong, SEAL 911, a volunteer security emergency team, is reached only through <a class="link-u" href="https://t.me/seal_911_bot" target="_blank" rel="noopener noreferrer">t.me/seal_911_bot</a>.</li>
@@ -224,7 +228,7 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
       <div class="acc" data-rv>
         <details name="faq" open>
           <summary><h3 class="h6">Does an exposed key mean my coins are at risk today?</h3></summary>
-          <p>Not on what is public. No attack has been published, and Drake calls his own numbers speculative: one scenario he floated would cut secp256k1 to about 85 bits of security, and a worse one is possible. His conclusion is that cracking a key has gone from physically impossible to very expensive, so the largest holdings are the likely targets. For holdings under $10M, his advice is that no action is currently required.</p>
+          <p>Not on what is public. No attack has been published, and Drake calls his own numbers speculative: one scenario he floated would cut secp256k1 to about 85 bits of security, and a worse one is possible. He says the industry should conservatively assume that cracking a key has gone from physically impossible to extremely expensive, with the largest holdings most at risk. For holdings under $10M, his advice is that no action is currently required.</p>
         </details>
         <details name="faq">
           <summary><h3 class="h6">Why does sending coins reveal the key?</h3></summary>
@@ -232,7 +236,11 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
         </details>
         <details name="faq">
           <summary><h3 class="h6">Does it check my key on other chains?</h3></summary>
-          <p>No. It checks the address you paste, on its own chain. A 0x address has the same key on every EVM chain, including ones this page does not list, so a transaction on any of them reveals it. Most Bitcoin and Bitcoin Cash addresses are checked on both chains, which share keys from before their split. Apart from that, most wallets use a different key for each coin. But when one private key is used for two coins (imported into a wallet for another coin, or a fork coin claimed from Bitcoin), one signature with it on either chain makes it public on both: a signature carries the public key or lets anyone work it out, and from the key anyone can work out the addresses made from it. If that is you, check each of those addresses, and treat the key as exposed if any of them has sent.</p>
+          <p>No. It checks the address you paste, on its own chain. A 0x address has the same key on every EVM chain, including ones this page does not list, so a transaction on any of them reveals it. Most Bitcoin and Bitcoin Cash addresses are checked on both chains, which share keys from before their split. Apart from that, most wallets use a different key for each coin. But when one private key is used for two coins (imported into a wallet for another coin, or a fork coin claimed from Bitcoin), one signature with it on either chain makes it public on both: a signature carries the public key or lets anyone work it out, and from the key anyone can work out the addresses made from it. If that is you, check each of those addresses, and treat the key as exposed if any of them has sent. A key can also be public by design: an address controlled through NEAR Chain Signatures, or another service that publishes the master key it derives addresses from, has a key anyone can work out, whatever this check finds.</p>
+        </details>
+        <details name="faq">
+          <summary><h3 class="h6">I use near.com. What do I paste?</h3></summary>
+          <p>A near.com account is not a NEAR account: it lives inside NEAR Intents. If you signed in with a wallet, your near.com address is that wallet's own address, so paste the wallet's address and it is checked on that wallet's chain. For a Solana or TON wallet, near.com shows the address as 64 hex characters: that is the wallet's public key, so paste the wallet's own address instead. What you sign on near.com is checked by NEAR Intents on public NEAR. Confidential mode keeps balances and transfers out of public view, but moving funds into and out of it is public, and this page does not read NEAR Intents: if you signed in with an Ethereum or TRON wallet and used it, treat that key as exposed. If you signed in with a passkey, your near.com address is a 0x address made from it. It is not an Ethereum account and has no Ethereum key: a passkey uses P-256, a curve the 3 December warning did not name.</p>
         </details>
         <details name="faq">
           <summary><h3 class="h6">My wallet uses many addresses. Which do I check?</h3></summary>
@@ -248,10 +256,10 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
         </details>
         <details name="faq">
           <summary><h3 class="h6">Who made this?</h3></summary>
-          <p>Greywick Digital builds tokenization engines on Canton Network. We made this check because people deserve a calm answer to whether they are affected, from a tool built to need as little trust as possible: it stores nothing, sends your address only to the explorers it names, and runs in your browser, from <a href={REPO} rel="noopener">source code anyone can read</a>.</p>
+          <p>Greywick Digital builds tokenization engines on Canton Network. We made this check because people deserve a calm answer to whether they are affected, from a tool built to need as little trust as possible: it stores nothing, sends your address only to the explorers it names (and to X only if you choose Share with my address), and runs in your browser, from <a href={REPO} rel="noopener">source code anyone can read</a>.</p>
         </details>
       </div>
-      <p class="tbl-note">Information only, not financial or legal advice. Quotes of Justin Drake and the Ethereum Foundation come from their own posts, linked where this page first cites them. Neither is affiliated with Greywick Digital or has reviewed this page. The check cannot see keys revealed off-chain: in signed messages, through an extended public key shared with an app, or on chains it does not check.</p>
+      <p class="tbl-note">Information only, not financial or legal advice. Quotes of Justin Drake and the Ethereum Foundation come from their own posts, linked where this page first cites them. Neither is affiliated with Greywick Digital or has reviewed this page. The check cannot see keys revealed by signatures someone else put on-chain (a permit, a multisig approval, a gasless order), in signed messages, through an extended public key shared with an app, or on chains it does not check.</p>
     </div>
   </section>
 

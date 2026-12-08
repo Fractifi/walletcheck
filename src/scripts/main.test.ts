@@ -157,3 +157,11 @@ test("checking the main account forgets the API wallet, even when the answer com
   assert.equal(byId["kc-title"].textContent, "From your answer: this address has revealed its public key.");
   assert.deepEqual(buttons(), []);
 });
+
+test("before Check, an address kept private is pointed to the question; a NEAR account is told there is none", async () => {
+  await paste("1BpEi6DfDAUFd7GtittLSdBeYJvcoaVggu");
+  assert.match(byId["kc-who"].textContent, /Keeping this address private\? Answer one question instead\./);
+  await paste("toly_sol.near");
+  assert.match(byId["kc-who"].textContent, /It can only be checked with a lookup\./);
+  assert.doesNotMatch(byId["kc-who"].textContent, /Answer one question/);
+});

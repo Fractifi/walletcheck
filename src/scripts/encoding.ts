@@ -405,3 +405,28 @@ export function segwitEncode(hrp: string, version: number, program: Uint8Array):
   const words = [version, ...(convertBits(Array.from(program), 8, 5, true) ?? [])];
   return bech32Encode(hrp, words, version === 0 ? "bech32" : "bech32m");
 }
+
+// ---------------------------------------------------------------- Ed25519 points
+
+const ED_P = 2n ** 255n - 19n;
+const modPow = (b: bigint, e: bigint): bigint => {
+  let r = 1n;
+  for (b %= ED_P; e > 0n; e >>= 1n, b = (b * b) % ED_P) if (e & 1n) r = (r * b) % ED_P;
+  return r;
+};
+const ED_D = (((-121665n * modPow(121666n, ED_P - 2n)) % ED_P) + ED_P) % ED_P;
+
+/**
+ * Whether 32 bytes decode to a point on the Ed25519 curve, as Solana decides it (curve25519-dalek's
+ * decompress: y is reduced, and x^2 = (y^2 - 1) / (d y^2 + 1) must be a square). A Solana
+ * program-derived address is chosen off the curve, so no private key exists for it.
+ */
+export function onEd25519Curve(bytes: Uint8Array): boolean {
+  if (bytes.length !== 32) return false;
+  let y = 0n;
+  for (let i = 31; i >= 0; i--) y = (y << 8n) | BigInt(i === 31 ? bytes[i] & 0x7f : bytes[i]);
+  y %= ED_P;
+  const y2 = (y * y) % ED_P;
+  const x2 = (((y2 - 1n + ED_P) % ED_P) * modPow((ED_D * y2 + 1n) % ED_P, ED_P - 2n)) % ED_P;
+  return x2 === 0n || modPow(x2, (ED_P - 1n) / 2n) === 1n;
+}

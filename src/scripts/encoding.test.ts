@@ -3,9 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   base58check, bech32Decode, segwitDecode, cashaddrDecode, keccak256, eip55,
-  crc16xmodem, base32Decode, hex, base58checkEncode, segwitEncode, ripemd160,
+  crc16xmodem, base32Decode, hex, base58checkEncode, segwitEncode, ripemd160, onEd25519Curve, base58Decode,
 } from "./encoding.ts";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, generateKeyPairSync } from "node:crypto";
 
 test("base58check: genesis address decodes, a one-letter typo does not", async () => {
   const body = await base58check("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
@@ -84,4 +84,51 @@ test("ripemd160: the published vectors, and node's own on random inputs of every
     const m = randomBytes(n);
     assert.equal(hex(ripemd160(m)), createHash("ripemd160").update(m).digest("hex"), `length ${n}`);
   }
+});
+
+// RFC 8032 5.1.3 decoding, written the other way (a square root, then a check), as an independent oracle.
+function rfcOnCurve(b: Uint8Array): boolean {
+  const p = 2n ** 255n - 19n;
+  const pw = (x: bigint, e: bigint) => { let r = 1n; x %= p; for (; e > 0n; e >>= 1n, x = (x * x) % p) if (e & 1n) r = (r * x) % p; return r; };
+  const d = (((-121665n * pw(121666n, p - 2n)) % p) + p) % p;
+  let y = 0n;
+  for (let i = 31; i >= 0; i--) y = (y << 8n) | BigInt(i === 31 ? b[i] & 0x7f : b[i]);
+  y %= p;
+  const u = (y * y - 1n + p) % p, v = (d * y * y + 1n) % p;
+  const x = (u * pw(v, 3n) % p) * pw(u * pw(v, 7n) % p, (p - 5n) / 8n) % p;
+  const vx2 = (v * x * x) % p;
+  return vx2 === u || vx2 === (p - u) % p;
+}
+
+test("Ed25519 points: real keys are on the curve, about half of random strings are not, as RFC 8032 decides", () => {
+  for (let i = 0; i < 40; i++) {
+    const x = generateKeyPairSync("ed25519").publicKey.export({ format: "jwk" }).x!;
+    assert.equal(onEd25519Curve(Buffer.from(x, "base64url")), true);
+  }
+  let off = 0;
+  for (let i = 0; i < 400; i++) {
+    const b = randomBytes(32);
+    assert.equal(onEd25519Curve(b), rfcOnCurve(b), hex(b));
+    if (!onEd25519Curve(b)) off++;
+  }
+  assert.ok(off > 120 && off < 280, `${off} of 400 off the curve`);
+  assert.equal(onEd25519Curve(new Uint8Array(31)), false);
+});
+
+test("Ed25519 points: a real Solana wallet is on the curve, and its token account (a program-derived address) is not", async () => {
+  // Read on Solana mainnet, 8 December 2026: the USDC token accounts of wallet 9WzDX...WWM.
+  const wallet = base58Decode("9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM")!;
+  const accounts = ["3hNzYSQs2ziFhnXYzxNqQ1HGnW8pQs9Gf4KfoRErfw9i", "4YQqQKiuxVBye2MdTCZ8GtSvQXeayMbC6Weepyrgg7DG", "6nUbGcdHakpNsC79v1WxxBbHFMZi9AbXhHVt5gLGrvGF", "7CV691nhjbtc8BztGLLeX8K2UAjdE13UquQPyAScHnVZ", "8quffCmdTpsaLW7KqFixAtnqtkHxxBrHCHfushU3TWst", "9bZucpaB5cSFHD5DSTsvZftUqqP1KgC8SGQkVDu42BBe", "AnrA8DdaoTFhBh7j52usZuKHAw7KKsXdxGKKiEFp16jN", "D5XHm8T89quTkJoBettPe5qGH2hbQdAj77tScAjG8mg8", "DGb4xJ2FDUJMZkUr8uMsnqCCY9uWXAAF8TPfwtNXGn37", "DdVpf8wFcoSD6nMXPvSpqMTzQK2fXwarrFvJR7i9tg4g", "DkUCtL5y1yCbZVGJ2FTxiUpVyqpBkGsFyouXXjQU7AcJ", "E8wAHHZzx7yVUt93NgZYTbmMwKKRKRJ2jztfXrUpMVyh", "EHBT2yZEHyxnS9KkEg3dg99WXrRkoW7o6p8kwQSJBkjc", "FGETo8T8wMcN2wCjav8VK6eh3dLk63evNDPxzLSJra8B"];
+  assert.equal(onEd25519Curve(wallet), true);
+  // The associated token account: the first bump, from 255 down, whose hash is off the curve.
+  const seeds = [wallet, base58Decode("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA")!, base58Decode("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v")!];
+  const program = base58Decode("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL")!;
+  let ata: Uint8Array | undefined, onCurveTried = 0;
+  for (let bump = 255; bump >= 0 && !ata; bump--) {
+    const h = createHash("sha256").update(Buffer.concat([...seeds, Buffer.from([bump]), program, Buffer.from("ProgramDerivedAddress")])).digest();
+    if (onEd25519Curve(h)) onCurveTried++;
+    else ata = new Uint8Array(h);
+  }
+  assert.ok(ata);
+  assert.ok(accounts.some((a) => hex(base58Decode(a)!) === hex(ata!)), "the derived token account is the wallet's real one");
 });

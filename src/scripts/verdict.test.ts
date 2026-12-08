@@ -55,7 +55,7 @@ const MASTER = "0x2222222222222222222222222222222222222222";
 test("an answered card says it comes from the answer", () => {
   const bc1q: Detected = { chain: "btc", kind: "p2wpkh", label: "BTC", address: "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4" };
   assert.equal(verdictFor(bc1q, undefined, "yes").title, "From your answer: this address has revealed its public key.");
-  assert.equal(verdictFor(bc1q, undefined, "no").title, "From your answer: no transaction has revealed its key.");
+  assert.equal(verdictFor(bc1q, undefined, "no").title, "From your answer: no transaction from it has revealed its key.");
 });
 
 test("an account run by another account says so, with or without that account's address", () => {
@@ -123,7 +123,7 @@ test("API-wallet answers: a gap in the lookup is not a clean no, and the cards n
   const asked = obs({ apiWallet: true, next: [MASTER], source: "Looked up just now on publicnode.com and api.hyperliquid.xyz, from your browser." });
   const no = verdictFor(evmAddr, undefined, "no", asked);
   assert.equal(no.tone, "ok");
-  assert.match(no.body.join(" "), /leak elsewhere/);
+  assert.match(no.body.join(" "), /show elsewhere: by sending on any EVM chain, or through a permit/);
   assert.match(no.source ?? "", /api\.hyperliquid\.xyz.*Settled by your answer\./);
   const gap = obs({ ...asked, retry: true, notes: ["Nothing sent on the 11 chains that answered, but Arbitrum One did not answer, so we cannot tell yet."] });
   const noGap = verdictFor(evmAddr, undefined, "no", gap);
@@ -278,4 +278,29 @@ test("a green result for an address says what it covers: this address, on the ch
   // An 0x answer: the same key on every EVM chain.
   const evm = { chain: "evm", kind: "account", label: "EVM", address: "0x" } as Detected;
   assert.match(verdictFor(evm, undefined, "no").body.join(" "), /same on every EVM chain/);
+});
+
+test("research fixes of 8 December: keys shown by others' transactions, program addresses, TRON permissions, Bittensor and near.com IDs", () => {
+  const at = (chain: Detected["chain"], kind = "account") => ({ chain, kind, label: chain, address: "x" }) as Detected;
+  // A green result names the signatures someone else can put on-chain.
+  assert.match(verdictFor(at("evm"), obs({ sent: false })).body.join(" "), /a permit, a gasless order or a multisig approval that someone else put on-chain/);
+  assert.match(verdictFor(at("btc", "p2wpkh"), obs({ sent: false })).body.join(" "), /a multisig it co-signs for, once that spends/);
+  assert.doesNotMatch(verdictFor(at("ton"), obs({ sent: false })).title, /not on-chain/);
+  // No key exists for a Solana program address.
+  const pda = verdictFor(at("sol", "program"), undefined);
+  assert.equal(pda.flag, "No key");
+  assert.doesNotMatch(pda.title + pda.body.join(" "), /public key is visible|is its public key/);
+  assert.equal(verdictFor(at("sol"), undefined).flag, "Public by design");
+  // A TRON key can be replaced without moving funds.
+  assert.match(verdictFor(at("tron"), obs({ sent: true })).actions.join(" "), /hand its owner permission to a new key/);
+  // Bittensor: only a standard address is its key.
+  const tao = verdictFor(at("tao", "ss58"), undefined);
+  assert.equal(tao.title, "A standard Bittensor address is its public key.");
+  assert.match(tao.body.join(" "), /post-quantum \(ML-DSA-65 or Falcon\) wallet's address is not its key/);
+  // A near.com ID for a Solana or TON wallet is hex too.
+  assert.match(secretVerdict("hex64").body.join(" "), /near\.com shows for a Solana or TON wallet/);
+  // Drake advised those holding coins for others; the line for large holders says it is this page's reading.
+  const red = verdictFor(at("evm"), obs({ sent: true })).actions.join(" ");
+  assert.match(red, /If you hold coins for other people, Drake's advice/);
+  assert.match(red, /our reading of his advice/);
 });
