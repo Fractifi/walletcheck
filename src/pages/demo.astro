@@ -1,6 +1,7 @@
 ---
 // An example result, finished before the page was built: the visitor clicks nothing, and the page
-// loads no checker script and makes no lookup (scripts/check.mjs fails if its scripts name an
+// loads no checker script and makes no lookup. It plays the real check's short loading view first
+// (src/scripts/demo.ts only moves between the steps written below), then shows the same result screen (scripts/check.mjs fails if its scripts name an
 // explorer). The card is the checker's own verdict (verdictFor), worked out at build time from the
 // lookup recorded below, so its words stay those of a real check.
 // The address is the first receiving address in BIP 84's published test vectors: its recovery phrase
@@ -27,34 +28,56 @@ const obs: Observation = {
   source: `Looked up on mempool.space and api.haskoin.com on ${CHECKED.text}. This page made no lookup.`,
 };
 const v = verdictFor(d, obs);
+const BOOKING_URL = 'https://cal.com/greywick.digital/30min';
+const SERVICE_URL = 'https://greywick.digital/post-quantum';
+// The loading steps a real check shows, written here so that no script on this page names an explorer.
+const STEPS = [`Recognized as ${d.label}`, 'Asking mempool.space and api.haskoin.com', 'Reading the answer'];
 ---
 
 <Layout title={title} description={description} ogAlt={ogAlt} path="/demo">
 <main class="as-main" id="main">
 
-  <section class="page kc-top">
+  <section class="kc-hero" id="kc-top">
     <div class="dots dots--hero" aria-hidden="true"><div class="dots-i"></div></div>
-    <div class="page-col">
-      <div class="page-head page-head--wide">
-        <p class="tag">Example result</p>
-        <h1 class="h1">This is what an exposed key looks like.</h1>
-        <p class="lede">An example result for a public address, worked out on <time datetime={CHECKED.iso}>{CHECKED.text}</time>. The address, <span class="mono kc-hash">{address}</span>, is the first receiving address in <a class="link-u" href={BIP84} target="_blank" rel="noopener noreferrer">BIP 84's published test vectors</a>, so it belongs to no one's personal wallet.</p>
-      </div>
-
-      <div class="form-card kc">
-        <div class="kc-result" id="kc-result">
-          <div class="kc-res-head">
-            <p class="micro mono">{CHAIN_NAMES[d.chain]}, address ending {address.slice(-4)}</p>
-            <span class={`flag ${v.tone}`}>{v.flag}</span>
-          </div>
-          <h2 class="h4">{v.title}</h2>
-          <div class="kc-body">{v.body.map((t) => <p>{t}</p>)}</div>
-          <h3 class="h6">What to do</h3>
-          <ul class="bullets kc-do">{v.actions.map((t) => <li>{t}</li>)}</ul>
-          <p class="kc-src micro">{v.source}</p>
+    <div class="kc-hero-in">
+      <div class="kc">
+        <div class="kc-load" id="kc-load" tabindex="-1">
+          <p class="kc-load-addr micro">Example: {CHAIN_NAMES[d.chain]}, address ending {address.slice(-4)}</p>
+          <p class="kc-load-h">Checking your address</p>
+          <div class="kc-bar" aria-hidden="true"><i id="kc-bar"></i></div>
+          <ol class="kc-steps" id="kc-steps">{STEPS.map((t, i) => <li class={i === 0 ? 'done' : i === 1 ? 'on' : ''}>{t}</li>)}</ol>
+          <p class="hint">This example makes no lookup. A real check asks the explorers from your browser.</p>
         </div>
-        <div class="btns">
-          <a class="btn btn-primary" href="/">Check your address</a>
+
+        <div class="kc-result" id="kc-result" hidden tabindex="-1">
+          <div class="kc-res-top">
+            <a class="btn btn-primary" href="/">Check your own address</a>
+            <p class="micro mono">Example: {CHAIN_NAMES[d.chain]}, address ending {address.slice(-4)}</p>
+          </div>
+          <div class="kc-res-grid">
+            <div class="kc-verdict">
+              <span class={`flag ${v.tone}`}>{v.flag}</span>
+              <h1 class="kc-res-title">{v.title}</h1>
+              <div class="kc-body">{v.body.map((t) => <p>{t}</p>)}</div>
+              <div class="kc-todo">
+                <h2 class="h6">What to do</h2>
+                <ol class="kc-do">{v.actions.map((t) => <li>{t}</li>)}</ol>
+              </div>
+              <p class="kc-src micro">{v.source}</p>
+              <p class="kc-src micro">An example result for a public address, worked out on <time datetime={CHECKED.iso}>{CHECKED.text}</time>. The address, <span class="mono kc-hash">{address}</span>, is the first receiving address in <a class="link-u" href={BIP84} target="_blank" rel="noopener noreferrer">BIP 84's published test vectors</a>, so it belongs to no one's personal wallet.</p>
+            </div>
+            <aside class="kc-res-side">
+              <div class="kc-cta">
+                <h2 class="kc-cta-h">Responsible for large or shared holdings?</h2>
+                <p>Greywick Digital helps exchanges, funds and treasury teams plan their move to post-quantum signatures. The first 30-minute evaluation is free.</p>
+                <a class="btn btn-primary" href={BOOKING_URL} target="_blank" rel="noopener noreferrer">Book a free security evaluation</a>
+                <a class="btn btn-secondary" href={SERVICE_URL} target="_blank" rel="noopener">Our post-quantum migration service</a>
+              </div>
+              <div class="kc-side-note">
+                <p>A real check runs in your browser. Your address is never sent to our servers. <a class="link-u" href="/#privacy">How it works</a></p>
+              </div>
+            </aside>
+          </div>
         </div>
       </div>
     </div>
@@ -62,3 +85,9 @@ const v = verdictFor(d, obs);
 
 </main>
 </Layout>
+<!-- Without scripts, the result shows at once. -->
+<noscript><style>.kc #kc-load { display: none !important; } .kc #kc-result[hidden] { display: flex !important; }</style></noscript>
+
+<script>
+  import "../scripts/demo.ts";
+</script>
