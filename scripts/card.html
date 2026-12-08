@@ -21,7 +21,7 @@ h1 span{display:block;color:rgba(255,255,255,.72)}
 </style></head><body><div class="c"><div class="dots"></div>
 <div class="top"><svg viewBox="0 0 240 240"><path fill="#fff" d="M231.71 103A113 113 0 1 0 231.03 141A113 113 0 0 0 232.84 126H122.5V141H215.72A98 98 0 1 1 216.51 103ZM201.24 103A83 83 0 1 0 120 203H149.24A88 88 0 0 0 175.86 188H120A68 68 0 1 1 185.84 103ZM170.2 103A53 53 0 1 0 120 173H190.25A88 88 0 0 0 199.37 158H120A38 38 0 1 1 153.99 103Z"/></svg>Greywick Digital</div>
 <div class="mid"><h1 id="who"></h1><div><span class="f" id="flag"></span></div><p class="sub" id="sub" style="margin:16px 0 0;display:block"></p></div>
-<div class="bot"><p>Free. Runs in your browser. Stores nothing.<br>Never asks for a recovery phrase.</p><span class="url"><small>Check yours at</small>pubkeycheck.greywick.digital</span></div>
+<div class="bot"><p>Free. Runs in your browser. Never stores your address.<br>Never asks for a recovery phrase.</p><span class="url"><small>Check yours at</small>pubkeycheck.greywick.digital</span></div>
 </div><script>
 const c = JSON.parse(decodeURIComponent(location.hash.slice(1)));
 document.getElementById("who").append(c.who, Object.assign(document.createElement("span"), { textContent: c.what }));
