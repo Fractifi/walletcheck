@@ -358,18 +358,22 @@ test("Hedera: a key list or threshold key is read for its curves", async () => {
   assert.equal((await run(keyList(Array(200).fill(edKey)))).curve, undefined);
 });
 
-test("XRPL: a key is found by its hash wherever it signed, and Ed25519 only when every key that can sign is", async () => {
+test("XRPL: a key is found by its hash where it signed, and Ed25519 only when every key that can sign is", async () => {
   // Real key and address pairs: an XRPL account ID is RIPEMD-160 of SHA-256 of the master public key.
   const addr = (pk: string) => base58checkEncode(Uint8Array.from([0, ...createHash("ripemd160").update(createHash("sha256").update(Buffer.from(pk, "hex")).digest()).digest()]), XRP_ALPHABET);
   const EDA = "ED" + "11".repeat(32), SECPM = "02" + "22".repeat(32), EDR = "ED" + "33".repeat(32), SECPR = "03" + "44".repeat(32), SECPF = "02" + "55".repeat(32);
-  const [A, M, RE, RS, F, B] = await Promise.all([EDA, SECPM, EDR, SECPR, SECPF, "ED" + "66".repeat(32)].map(addr));
+  const SECP1 = "02" + "77".repeat(32), SECP2 = "03" + "88".repeat(32), ED1 = "ED" + "99".repeat(32), ED2 = "ED" + "aa".repeat(32);
+  const [A, M, RE, RS, F, B, S1, S2] = await Promise.all([EDA, SECPM, EDR, SECPR, SECPF, "ED" + "66".repeat(32), SECP1, SECP2].map(addr));
+  const list = [{ SignerQuorum: 2, SignerEntries: [{ SignerEntry: { Account: S1, SignerWeight: 1 } }, { SignerEntry: { Account: S2, SignerWeight: 1 } }] }];
+  const multi = (k1: string, k2: string) => tx(A, "", { Signers: [{ Signer: { Account: S1, SigningPubKey: k1 } }, { Signer: { Account: S2, SigningPubKey: k2 } }] });
   const INNER = 0x40010000, DISABLED = 0x00100000;
   const tx = (as: string, pk: string, extra: object = {}) => ({ tx_json: { Account: as, SigningPubKey: pk, ...extra } });
   const created = (acct: string, seq: number) => ({ ...tx(F, SECPF, { Destination: acct }), meta: { AffectedNodes: [{ CreatedNode: { LedgerEntryType: "AccountRoot", NewFields: { Account: acct, Sequence: seq } } }] } });
   type Opt = { seq?: number; flags?: number; regular?: string; latest?: unknown[]; signers?: unknown[]; delegates?: unknown[]; objPages?: number; objError?: boolean; missing?: boolean };
-  let limits: number[] = [];
+  let limits: number[] = [], objCalls = 0;
   const run = async (who: string, pages: unknown[][], o: Opt = {}) => {
     limits = [];
+    objCalls = 0;
     let objPages = o.objPages ?? 0;
     stub({ "xrplcluster.com": (_u, b) => {
       const p = b.params[0];
@@ -377,7 +381,7 @@ test("XRPL: a key is found by its hash wherever it signed, and Ed25519 only when
         return json(o.missing ? { result: { error: "actNotFound" } }
           : { result: { account_data: { Sequence: o.seq ?? 5, Flags: o.flags ?? 0, ...(o.regular ? { RegularKey: o.regular } : {}) }, signer_lists: o.signers ?? [] } });
       if (b.method === "account_objects")
-        return json(o.objError ? { result: { error: "tooBusy" } } : { result: { account_objects: o.delegates ?? [], ...(objPages-- > 0 ? { marker: "m" } : {}) } });
+        return objCalls++, json(o.objError ? { result: { error: "tooBusy" } } : { result: { account_objects: o.delegates ?? [], ...(objPages-- > 0 ? { marker: "m" } : {}) } });
       limits.push(p.limit);
       if (p.forward === false) return json({ result: { transactions: o.latest ?? [] } });
       const n = p.marker ?? 0;
@@ -386,58 +390,81 @@ test("XRPL: a key is found by its hash wherever it signed, and Ed25519 only when
     return lookup({ chain: "xrp", kind: "account", label: "XRP", address: who });
   };
   const curve = async (who: string, pages: unknown[][], o: Opt = {}) => { const r = await run(who, pages, o); assert.equal(r.sent, true); return r.curve; };
+  const key = async (who: string, pages: unknown[][], o: Opt = {}) => { const r = await run(who, pages, o); assert.deepEqual([r.sent, r.curve], [true, undefined]); return r.xrplKey; };
 
   assert.equal(await curve(A, [[tx(A, EDA)]]), "Ed25519");
   assert.equal(await curve(M, [[tx(M, SECPM)]]), undefined);
   // A regular key that signed: its curve counts; one that never signed leaves the curve unknown.
-  assert.equal(await curve(A, [[tx(A, EDA), tx(A, SECPR)]], { regular: RS }), undefined);
+  assert.equal(await key(A, [[tx(A, EDA), tx(A, SECPR)]], { regular: RS }), "regular");
   assert.equal(await curve(A, [[tx(A, EDA), tx(A, EDR)]], { regular: RE }), "Ed25519");
   assert.equal(await curve(A, [[tx(A, EDA)]], { regular: RE }), "unknown");
   // ...unless it signed among the latest entries, read when the oldest did not settle it.
-  assert.equal(await curve(A, [[tx(A, EDA)], [tx(A, EDA)]], { regular: RS, latest: [tx(A, SECPR)] }), undefined);
+  assert.equal(await key(A, [[tx(A, EDA)], [tx(A, EDA)]], { regular: RS, latest: [tx(A, SECPR)] }), "regular");
   assert.equal(await curve(A, [[tx(A, EDA)], [tx(A, EDA)]], { regular: RE, latest: [tx(A, EDR)] }), "Ed25519");
-  assert.equal(await curve(A, [[tx(A, EDA)]], { signers: [{ SignerEntries: [] }] }), "unknown");
+  // A signer list counts by its quorum, with the keys its signers signed this account's transactions with.
+  assert.equal(await curve(A, [[tx(A, EDA)]], { signers: list }), "unknown");
+  assert.equal(await key(A, [[tx(A, EDA), multi(SECP1, SECP2)]], { signers: list }), "signers");
+  assert.equal(await curve(A, [[tx(A, EDA), multi(SECP1, ED2)]], { signers: list }), "unknown");
+  assert.equal(await curve(A, [[tx(A, EDA), multi(ED1, ED2)]], { signers: list }), "Ed25519");
+  assert.equal(await curve(A, [[tx(A, EDA)]], { signers: [{}] }), "unknown");
   // A key that signed before and can no longer (a removed regular key) does not decide.
   assert.equal(await curve(A, [[tx(A, EDA), tx(A, SECPR)]]), "Ed25519");
   // Delegates it granted; a grant to it (it is someone's delegate) is no other key for it.
   assert.equal(await curve(A, [[tx(A, EDA)]], { delegates: [{ Account: A, Authorize: B }] }), "unknown");
+  assert.equal(await key(A, [[tx(A, EDA), tx(A, SECPF, { Delegate: F })]], { delegates: [{ Account: A, Authorize: F }] }), "delegate");
+  assert.equal(await curve(A, [[tx(A, EDA), tx(A, EDR, { Delegate: RE })]], { delegates: [{ Account: A, Authorize: RE }] }), "Ed25519");
   assert.equal(await curve(A, [[tx(A, EDA)]], { delegates: [{ Account: B, Authorize: A }] }), "Ed25519");
-  assert.equal(await curve(A, [[tx(A, EDA)]], { objPages: 2 }), "Ed25519");
+  assert.equal(await curve(M, [[tx(M, SECPM), tx(M, EDR)]], { flags: DISABLED, regular: RE, delegates: [{ Account: B, Authorize: M }] }), "Ed25519");
+  // A signer's key counts wherever it signed: it can sign for this account with any key of its own.
+  assert.equal(await key(A, [[tx(A, EDA), multi(ED1, ED2), tx(B, "", { Signers: [{ Signer: { Account: S1, SigningPubKey: SECP1 } }, { Signer: { Account: S2, SigningPubKey: SECP2 } }] })]], { signers: list }), "signers");
+  assert.equal(await curve(A, [[tx(A, EDA)]], { objPages: 1 }), "Ed25519");
   assert.equal(await curve(A, [[tx(A, EDA)]], { objPages: 9 }), "unknown");
   const busy = await run(A, [[tx(A, EDA)]], { objError: true });
   assert.deepEqual([busy.sent, busy.retry], [null, true]);
   // A disabled master key does not decide; the regular key does, when it signed.
-  assert.equal(await curve(M, [[tx(M, SECPM), tx(M, SECPR)]], { flags: DISABLED, regular: RS }), undefined);
+  assert.equal(await key(M, [[tx(M, SECPM), tx(M, SECPR)]], { flags: DISABLED, regular: RS }), "regular");
   assert.equal(await curve(M, [[tx(M, SECPM), tx(M, EDR)]], { flags: DISABLED, regular: RE }), "Ed25519");
-  assert.equal(await curve(M, [[tx(M, SECPM)]], { flags: DISABLED, signers: [{}] }), "unknown");
-  // Blackholed: no key can sign.
-  assert.equal((await run(M, [[tx(M, SECPM)]], { flags: DISABLED, regular: "rrrrrrrrrrrrrrrrrrrrBZbvji" })).keyless, true);
+  assert.equal(await curve(M, [[tx(M, SECPM)]], { flags: DISABLED, signers: list }), "unknown");
+  // Blackholed: no key can sign, unless it lets a delegate sign for it.
+  const BLACKHOLE = "rrrrrrrrrrrrrrrrrrrrBZbvji";
+  assert.equal((await run(BLACKHOLE, [[tx(A, EDA, { RegularKey: BLACKHOLE })]])).keyless, true);
+  assert.equal((await run(M, [[tx(M, SECPM)]], { flags: DISABLED, regular: BLACKHOLE })).keyless, true);
+  assert.notEqual((await run(M, [[tx(M, SECPM)]], { flags: DISABLED, regular: BLACKHOLE, delegates: [{ Account: M, Authorize: B }] })).keyless, true);
+  const crowded = await run(M, [[tx(M, SECPM)]], { flags: DISABLED, regular: BLACKHOLE, objPages: 9 });
+  assert.deepEqual([crowded.keyless, crowded.curve], [undefined, "unknown"]);
+  assert.match(crowded.notes.join(" "), /nobody holds a key for.*could not rule out a delegate/);
+  assert.doesNotMatch(crowded.notes.join(" "), /regular key has not signed/);
+  assert.equal(objCalls, 2, "the delegate scan runs once, two pages at most");
+  // A black-hole regular key with a master key still enabled: the master decides.
+  assert.equal(await curve(A, [[tx(A, EDA)]], { regular: BLACKHOLE }), "Ed25519");
   // A Batch's inner transactions carry no signature.
   assert.equal(await curve(A, [[tx(A, EDA), tx(A, "", { Flags: INNER })]]), "Ed25519");
   assert.equal(await curve(A, [[tx(A, "", { Flags: INNER }), tx(A, EDA)]]), "Ed25519");
 
-  // Its key signed for another account: as that account's regular key, delegate or multi-signer.
+  // Its key signed for another account, as that account's regular key or delegate (the delegate pays the
+  // fee, so the transaction is in its history; a multi-signer's is not, hence the hedge below).
   const Y = B;
   for (const missing of [false, true]) {
     const asRegular = await run(RS, [[...(missing ? [] : [created(RS, 9)]), tx(Y, SECPR)]], { seq: 9, missing });
     assert.deepEqual([asRegular.sent, asRegular.curve], [true, undefined], `regular key, missing ${missing}`);
     const asDelegate = await run(A, [[...(missing ? [] : [created(A, 9)]), tx(Y, EDA, { Delegate: A })]], { seq: 9, missing });
     assert.deepEqual([asDelegate.sent, asDelegate.curve], [true, "Ed25519"], `delegate, missing ${missing}`);
-    const asSigner = await run(A, [[...(missing ? [] : [created(A, 9)]), tx(Y, "", { Signers: [{ Signer: { Account: A, SigningPubKey: EDA } }] })]], { seq: 9, missing });
-    assert.equal(asSigner.sent, true, `multi-signer, missing ${missing}`);
     // Signed with its regular key as a delegate; a transaction of its own that others multi-signed.
     const regularDelegate = await run(A, [[...(missing ? [] : [created(A, 9)]), tx(Y, EDR, { Delegate: A })]], { seq: 9, missing });
     assert.equal(regularDelegate.sent, true, `delegate with its regular key, missing ${missing}`);
     const multiSigned = await run(A, [[...(missing ? [] : [created(A, 9)]), tx(A, "", { Signers: [{ Signer: { Account: Y, SigningPubKey: SECPF } }] })]], { seq: 9, missing });
     assert.equal(multiSigned.sent, true, `multi-signed own transaction, missing ${missing}`);
-    // A Batch signer.
-    const batch = await run(A, [[...(missing ? [] : [created(A, 9)]), tx(Y, SECPF, { BatchSigners: [{ BatchSigner: { Account: A, SigningPubKey: EDA } }] })]], { seq: 9, missing });
-    assert.equal(batch.sent, true, `Batch signer, missing ${missing}`);
+    // A Batch's inner transaction of its own (no signature; the outer Batch is in the other account's history).
+    const inner = await run(A, [[...(missing ? [] : [created(A, 9)]), tx(A, "", { Flags: INNER })]], { seq: 9, missing });
+    assert.equal(inner.sent, true, `Batch inner transaction, missing ${missing}`);
   }
-  // Nothing signed in the first 20 entries: one more page of 400 is read; past that, not sure.
+  // Nothing signed in the first 20 entries: one more page of 100 is read; past that, not sure.
   const pay = tx(F, SECPF, { Destination: A });
   const later = await run(A, [[created(A, 9), ...Array(19).fill(pay)], [tx(Y, EDA, { Delegate: A })]], { seq: 9 });
-  assert.deepEqual([later.sent, limits], [true, [20, 400]]);
+  assert.deepEqual([later.sent, limits], [true, [20, 100]]);
+  // It sent, but the first 20 entries are all incoming: the latest 20 show its master key.
+  assert.equal(await curve(A, [[created(A, 3), ...Array(19).fill(pay)], [pay]], { seq: 9, latest: [tx(A, EDA)] }), "Ed25519");
+  assert.deepEqual(limits, [20, 20]);
   for (const [pages, o] of [[[[created(A, 9)], [pay], [pay]], { seq: 9 }], [[[pay], [pay], [pay]], { missing: true }]] as [unknown[][], Opt][]) {
     const tooLong = await run(A, pages, o);
     assert.equal(tooLong.sent, null);

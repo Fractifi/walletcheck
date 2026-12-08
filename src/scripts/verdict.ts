@@ -67,7 +67,7 @@ const NEAR_SWITCH =
 const NOT_NAMED = (curve: string) =>
   `The 3 December warning named secp256k1 (the curve behind Bitcoin and Ethereum signatures) and the pairing curves BN254 and BLS12-381. ${curve} was not named. Whether a better attack on one elliptic curve carries over to another is not known, because nobody has published the attack.`;
 
-function moveAdvice(d: Detected): string {
+function moveAdvice(d: Detected, xrplKey?: Observation["xrplKey"]): string {
   switch (d.chain) {
     case "btc":
       return "When you next move these coins, send them to a new native SegWit address (bc1q) in your own wallet, not a Taproot one (bc1p), and do not reuse this address. A bc1q address keeps its key hidden until it spends.";
@@ -78,7 +78,13 @@ function moveAdvice(d: Detected): string {
     case "zec":
       return "When you next move these coins, send them to a new address in your own wallet and do not reuse this one.";
     case "xrp":
-      return "An XRP Ledger account can switch to a new signing key (a regular key) and disable the exposed master key. Large holders can do that, or move to a new account that has never sent anything.";
+      // The advice fits the key that is exposed: the master key, the regular key, signers or a delegate.
+      return `An XRP Ledger account can ${
+        xrplKey === "regular" ? "replace its regular key with a new one that has never signed"
+        : xrplKey === "signers" ? "replace the secp256k1 keys in its signer list with keys that have never signed"
+        : xrplKey === "delegate" ? "remove a delegate's permission to sign for it"
+        : "switch to a new signing key (a regular key) and disable the exposed master key"
+      }. Large holders can do that, or move to a new account that has never sent anything.`;
     case "avax-xp":
       return "When you next move these coins, send them to a new X- or P-Chain address in your own wallet and do not reuse this one.";
     default:
@@ -355,7 +361,7 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
       actions: emptyNow
         ? ["Do not send coins to this address again. Use a new receiving address from your wallet.", "Check the addresses that do hold your coins: your wallet's coin or address list shows them.", CALM]
         : named
-          ? [CALM, BIG, moveAdvice(d), SCAM]
+          ? [CALM, BIG, moveAdvice(d, obs?.xrplKey), SCAM]
           : curve === "unknown"
           ? [CALM, "In your wallet, check which kind of key signs for this account. An Ed25519 key is on a curve the 3 December warning did not name; a secp256k1 key is on the curve it named.", SCAM]
           : [`Watch ${name}'s official channels. If a key upgrade is needed, your wallet will tell you how to move.`, CALM, SCAM],

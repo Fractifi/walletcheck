@@ -42,6 +42,8 @@ export interface Observation {
   controlled?: boolean;
   /** No account has this ID (NEAR): a typo, or a name nobody has created. */
   missing?: boolean;
+  /** XRPL: which key that can sign for the account is on secp256k1 (or, unread, XRPL's default). */
+  xrplKey?: "master" | "regular" | "signers" | "delegate";
 }
 
 export type Mode = "lookup" | "by-design" | "question" | "special";
@@ -411,20 +413,20 @@ async function tron(a: string): Promise<Observation> {
 
 // ---------------------------------------------------------------- XRP Ledger
 
-interface XrplSigner { Account?: string; SigningPubKey?: string; Signers?: { Signer?: XrplSigner }[] }
 interface XrplTx {
-  tx_json?: XrplSigner & { Delegate?: string; BatchSigners?: { BatchSigner?: XrplSigner }[] };
+  tx_json?: { Account?: string; SigningPubKey?: string; Delegate?: string; Signers?: { Signer?: { Account?: string; SigningPubKey?: string } }[] };
   meta?: { AffectedNodes?: Record<string, { LedgerEntryType?: string; NewFields?: { Account?: string; Sequence?: number } }>[] };
 }
+interface XrplSignerList { SignerQuorum?: number; SignerEntries?: { SignerEntry?: { Account?: string; SignerWeight?: number } }[] }
 
 const XRPL_SIGNERS = "A key that signs only as one of another account's multi-signature signers leaves no history of its own, so it would not show here.";
 const XRPL_MORE = "It has more history than this page reads, and a signature by its key (for another account, as its regular key or delegate) could be further back.";
 // Addresses nobody holds a key for: ACCOUNT_ZERO, ACCOUNT_ONE and the other well-known black holes.
 const XRPL_BLACKHOLES = new Set(["rrrrrrrrrrrrrrrrrrrrrhoLvTp", "rrrrrrrrrrrrrrrrrrrrBZbvji", "rrrrrrrrrrrrrrrrrNAMEtxvNvQ", "rrrrrrrrrrrrrrrrrrrn5RM1rHd"]);
 
-// An XRPL account ID is RIPEMD-160 of SHA-256 of its master public key: a signature anywhere in the
-// history (its own, as another account's regular key, delegate, multi-signer or Batch signer) belongs
-// to a key, and the key's hash says whose master or regular key it is.
+// An XRPL account ID is RIPEMD-160 of SHA-256 of its master public key, so a signature in an
+// address's history (its own, or another account's that it signed as regular key or delegate)
+// belongs to a key whose hash says whose master or regular key it is.
 const xrplId = async (address: string) => {
   const body = await base58check(address, XRP_ALPHABET);
   return body?.length === 21 ? hex(body.slice(1)) : "";
@@ -435,8 +437,10 @@ const keyId = async (pk: string) =>
 async function xrpl(a: string): Promise<Observation> {
   const url = "https://xrplcluster.com/";
   const source = seen(["xrplcluster.com"]);
+  if (XRPL_BLACKHOLES.has(a))
+    return { sent: false, keyless: true, notes: ["This is a well-known black-hole address: its account ID was chosen, not derived from a key, so nobody holds a key for it."], source };
   const info = (await postJson(url, { method: "account_info", params: [{ account: a, ledger_index: "validated", api_version: 2, signer_lists: true }] })) as
-    { result: { error?: string; account_data?: { Sequence: number; Flags?: number; AMMID?: string; VaultID?: string; RegularKey?: string }; signer_lists?: unknown[] } };
+    { result: { error?: string; account_data?: { Sequence: number; Flags?: number; AMMID?: string; VaultID?: string; RegularKey?: string }; signer_lists?: XrplSignerList[] } };
   const res = info.result;
   if (res.error === "actMalformed") throw new LookupError("xrplcluster.com says the address is malformed");
   if (res.error && res.error !== "actNotFound") throw new LookupError(`xrplcluster.com answered ${res.error.slice(0, 30)}`);
@@ -444,11 +448,36 @@ async function xrpl(a: string): Promise<Observation> {
   if (ad?.AMMID || ad?.VaultID)
     return { sent: false, keyless: true, notes: ["This is an AMM or vault account. It has no key, so there is nothing to protect."], source };
   const disabled = ((ad?.Flags ?? 0) & 0x00100000) !== 0;
-  const signerList = !!res.signer_lists?.length;
-  if (disabled && !signerList && ad?.RegularKey && XRPL_BLACKHOLES.has(ad.RegularKey))
-    return { sent: false, keyless: true, notes: ["It is blackholed: its master key is disabled and its regular key is an address nobody holds a key for, so no key can move what it holds."], source };
+  const list = res.signer_lists?.[0];
+  const signers = (list?.SignerEntries ?? []).map((e) => ({ account: e.SignerEntry?.Account ?? "", weight: e.SignerEntry?.SignerWeight ?? 0 }));
 
-  // The history, oldest first: 20 entries, and when those show no signature, one more page of 400.
+  // Delegates: accounts it lets sign some transactions for it (XLS-75). The list also holds grants made
+  // to this account, as someone's delegate. Two pages of 400 directory entries at most.
+  let scanned: { granted: string[]; settled: boolean } | undefined;
+  const delegates = async () => {
+    if (scanned) return scanned;
+    let marker: unknown, pages = 0;
+    const granted: string[] = [];
+    do {
+      const r = (await postJson(url, { method: "account_objects", params: [{ account: a, type: "delegate", ledger_index: "validated", limit: 400, api_version: 2, ...(marker === undefined ? {} : { marker }) }] })) as
+        { result: { account_objects?: { Account?: string; Authorize?: string }[]; marker?: unknown } };
+      // An error reply carries no list.
+      if (!Array.isArray(r.result.account_objects)) throw new LookupError("xrplcluster.com could not list the account's delegates");
+      for (const o of r.result.account_objects) if (o?.Account === a || o?.Account === undefined) granted.push(o?.Authorize ?? "");
+      marker = r.result.marker;
+    } while (marker !== undefined && ++pages < 2);
+    return (scanned = { granted, settled: marker === undefined });
+  };
+  // A regular key nobody holds: with the master key disabled and no signer list, only a delegate could sign.
+  const hole = !!ad?.RegularKey && XRPL_BLACKHOLES.has(ad.RegularKey);
+  if (disabled && !list && hole) {
+    const del = await delegates();
+    if (del.settled && !del.granted.length)
+      return { sent: false, keyless: true, notes: ["It is blackholed: its master key is disabled, its regular key is an address nobody holds a key for, and it has no signer list or delegate, so no key can move what it holds."], source };
+  }
+
+  // The history, oldest first: 20 entries; when those show no signature and its sequence has not
+  // moved on, 100 more; and the latest 20 when a key that signs for it now has not signed yet.
   const page = async (limit: number, marker?: unknown, forward = true) => {
     const r = (await postJson(url, {
       method: "account_tx",
@@ -461,99 +490,92 @@ async function xrpl(a: string): Promise<Observation> {
   const read = async (txs: XrplTx[]) => {
     // A Batch's inner transactions carry no signature (an empty key), so they add none here.
     const sigs: { pk: string; as?: string }[] = [];
-    const add = (s?: XrplSigner) => {
-      if (s?.SigningPubKey) sigs.push({ pk: s.SigningPubKey, as: s.Account });
-      for (const m of s?.Signers ?? []) add(m.Signer);
-    };
     for (const t of txs) {
       const j = t.tx_json;
       if (!j) continue;
       if (j.SigningPubKey) sigs.push({ pk: j.SigningPubKey, as: j.Delegate ?? j.Account });
-      for (const m of j.Signers ?? []) add(m.Signer);
-      for (const b of j.BatchSigners ?? []) add(b.BatchSigner);
+      for (const m of j.Signers ?? []) if (m.Signer?.SigningPubKey) sigs.push({ pk: m.Signer.SigningPubKey, as: m.Signer.Account });
     }
     const ids = await Promise.all(sigs.map((g) => keyId(g.pk)));
-    const by = async (acct?: string) => { const k = acct && (await xrplId(acct)); return k ? sigs.find((_, i) => ids[i] === k)?.pk : undefined; };
-    const master = id ? sigs.find((_, i) => ids[i] === id)?.pk : undefined;
-    // Used: its key signed anywhere, it signed (with any of its keys) for itself or another account,
-    // or a transaction of its own (multi-signed, a delegate's, a Batch's inner one) is in the history.
-    const used = !!master || sigs.some((g) => g.as === a) || txs.some((t) => t.tx_json?.Account === a);
-    return { master, regular: await by(ad?.RegularKey), used };
+    const regularId = ad?.RegularKey ? await xrplId(ad.RegularKey) : "";
+    return {
+      master: id ? sigs.find((_, i) => ids[i] === id)?.pk : undefined,
+      regular: regularId ? sigs.find((_, i) => ids[i] === regularId)?.pk : undefined,
+      // The keys an account (a signer or delegate) signed with, anywhere: each can sign for it.
+      signedBy: (acct: string) => sigs.filter((g) => g.as === acct).map((g) => g.pk),
+      // Used: its key signed anywhere, it signed for itself or as another account's delegate, or a
+      // transaction of its own (multi-signed, a delegate's, a Batch's inner one) is in the history.
+      used: (id !== "" && ids.includes(id)) || sigs.some((g) => g.as === a) || txs.some((t) => t.tx_json?.Account === a),
+    };
   };
 
   const first = await page(20);
   let txs = first.transactions!;
   let more = first.marker !== undefined;
-  let seenSigs = await read(txs);
+  let r = await read(txs);
   let S0: number | undefined;
-  const findS0 = () => {
-    for (const t of txs)
-      for (const n of t.meta?.AffectedNodes ?? []) {
-        const c = n.CreatedNode;
-        if (S0 === undefined && c?.LedgerEntryType === "AccountRoot" && c.NewFields?.Account === a) S0 = c.NewFields.Sequence;
-      }
-  };
-  findS0();
+  for (const t of txs)
+    for (const n of t.meta?.AffectedNodes ?? []) {
+      const c = n.CreatedNode;
+      if (S0 === undefined && c?.LedgerEntryType === "AccountRoot" && c.NewFields?.Account === a) S0 = c.NewFields.Sequence;
+    }
   const S = ad?.Sequence;
-  const movedOn = () => S !== undefined && S0 !== undefined && S > S0;
-  if (!seenSigs.used && !movedOn() && more) {
-    const next = await page(400, first.marker);
+  const movedOn = S !== undefined && S0 !== undefined && S > S0;
+  if (!r.used && !movedOn && more) {
+    const next = await page(100, first.marker);
     txs = [...txs, ...next.transactions!];
     more = next.marker !== undefined;
-    seenSigs = await read(txs);
-    findS0();
+    r = await read(txs);
   }
-  // A regular key set later signs later: when it has not signed in what was read, read the latest 20.
-  if (ad?.RegularKey && !seenSigs.regular && more) seenSigs = await read([...txs, ...(await page(20, undefined, false)).transactions!]);
-  const { master, regular, used } = seenSigs;
+  const unseen = () => (ad?.RegularKey && !hole && !r.regular) || (!disabled && !r.master) || signers.some((g) => !r.signedBy(g.account).length);
+  if (more && (r.used || movedOn) && unseen()) r = await read([...txs, ...(await page(20, undefined, false)).transactions!]);
   const fullHistory = (first.ledger_index_min ?? Infinity) <= 32570;
 
   if (res.error === "actNotFound") {
-    if (!used && !fullHistory) throw new LookupError("xrplcluster.com could not show full history");
-    if (!used && more) return { sent: null, notes: [XRPL_MORE], source };
+    if (!r.used && !fullHistory) throw new LookupError("xrplcluster.com could not show full history");
+    if (!r.used && more) return { sent: null, notes: [XRPL_MORE], source };
     // A key that only signs as one of another account's multi-signature signers leaves no history here.
-    if (!used) return { sent: false, unused: true, notes: [XRPL_SIGNERS], source };
+    if (!r.used) return { sent: false, unused: true, notes: [XRPL_SIGNERS], source };
   } else {
     if (S === undefined) throw new LookupError("xrplcluster.com gave no account data");
-    if (S0 === undefined) {
-      if (!fullHistory) throw new LookupError("xrplcluster.com could not show full history");
-      S0 = 1;
-    }
-    if (!used && !(S > S0)) return more ? { sent: null, notes: [XRPL_MORE], source } : { sent: false, notes: [XRPL_SIGNERS], source };
+    if (S0 === undefined && !fullHistory) throw new LookupError("xrplcluster.com could not show full history");
+    if (!r.used && !(S > (S0 ?? 1))) return more ? { sent: null, notes: [XRPL_MORE], source } : { sent: false, notes: [XRPL_SIGNERS], source };
   }
 
-  // The keys that can sign for it now: its master key (unless disabled), its regular key, a signer list,
-  // delegates. Red when one the page read is secp256k1, or when the master key never signed in what it
-  // read (secp256k1 is XRPL's default); Ed25519 only when every such key is read and Ed25519.
+  // The keys that can sign for it now: its master key (unless disabled), its regular key, its signer
+  // list (by quorum) and its delegates. Red when the ones the page read are secp256k1 and can sign
+  // alone, or when the master key never signed in what it read (secp256k1 is XRPL's default); Ed25519
+  // only when every one was read and is Ed25519; otherwise the curve is not known here.
   const ed = (pk: string) => pk.toUpperCase().startsWith("ED");
-  const notes: string[] = [];
-  if (disabled) notes.push("Its master key is disabled.");
-  const live = [...(disabled ? [] : [master]), ...(ad?.RegularKey ? [regular] : [])];
-  const secp = live.some((pk) => pk !== undefined && !ed(pk));
-  if (secp || (!disabled && master === undefined)) {
-    if (disabled && regular && !ed(regular)) notes.push("Its regular key, which signs for it, is secp256k1.");
-    return { sent: true, notes, source };
+  const curveOf = (pks: string[]) => (!pks.length ? undefined : pks.every(ed) ? "ed" : "secp");
+  const notes: string[] = disabled ? ["Its master key is disabled."] : [];
+  const open: string[] = [];
+  const red = (key: Observation["xrplKey"], note?: string): Observation => ({ sent: true, notes: note ? [...notes, note] : notes, source, xrplKey: key });
+  if (!disabled && (!r.master || !ed(r.master))) return red("master");
+  if (hole) notes.push("Its regular key is an address nobody holds a key for.");
+  else if (ad?.RegularKey) {
+    if (!r.regular) open.push("Its regular key has not signed in the history this page read, so its curve is not known here.");
+    else if (!ed(r.regular)) return red("regular", "Its regular key, which signs for it, is secp256k1.");
   }
-  if (ad?.RegularKey && regular === undefined) notes.push("Its regular key has not signed in the history this page read, so its curve is not known here.");
-  if (signerList) notes.push("A signer list can sign for it, and this page does not read its signers' curves.");
-  let curve: "Ed25519" | "unknown" = live.length > 0 && live.every((pk) => pk !== undefined) && !signerList ? "Ed25519" : "unknown";
-  if (curve === "Ed25519" && ad) {
-    // A delegate (an account it lets sign some transactions for it) can be on any curve. The list also
-    // holds grants made to this account, as someone's delegate; a few pages of 400 directory entries.
-    let marker: unknown, granted = false, pages = 0;
-    do {
-      const r = (await postJson(url, { method: "account_objects", params: [{ account: a, type: "delegate", ledger_index: "validated", limit: 400, api_version: 2, ...(marker === undefined ? {} : { marker }) }] })) as
-        { result: { error?: string; account_objects?: { Account?: string }[]; marker?: unknown } };
-      if (!Array.isArray(r.result.account_objects)) throw new LookupError("xrplcluster.com could not list the account's delegates");
-      granted ||= r.result.account_objects.some((o) => o?.Account === undefined || o.Account === a);
-      marker = r.result.marker;
-    } while (!granted && marker !== undefined && ++pages < 3);
-    if (granted) notes.push("It lets another account (a delegate) sign some transactions for it, and this page does not read that account's curve.");
-    else if (marker !== undefined) notes.push("It owns more ledger objects than this page reads, so the page could not rule out a delegate that signs for it.");
-    if (granted || marker !== undefined) curve = "unknown";
+  if (list && !signers.length) open.push("It has a signer list this page could not read.");
+  if (list) {
+    const by = signers.map((g) => ({ ...g, curve: curveOf(r.signedBy(g.account)) }));
+    const secpWeight = by.filter((g) => g.curve === "secp").reduce((sum, g) => sum + g.weight, 0);
+    if (secpWeight >= (list.SignerQuorum ?? 1)) return red("signers", "The secp256k1 keys in its signer list can sign for it together.");
+    if (by.some((g) => !g.curve)) open.push("Not every key in its signer list has signed in the history this page read, so their curves are not all known here.");
+    else if (secpWeight > 0) open.push("Some keys in its signer list are secp256k1, though not enough to sign for it alone.");
   }
-  if (curve === "Ed25519") notes.push("This account signs with an Ed25519 key, not secp256k1.");
-  return { sent: true, notes, source, curve };
+  if (ad) {
+    const del = await delegates();
+    for (const d of del.granted) {
+      const c = curveOf(r.signedBy(d));
+      if (c === "secp") return red("delegate", "An account it lets sign for it (a delegate) signs with a secp256k1 key.");
+      if (!c) open.push("It lets another account (a delegate) sign some transactions for it, and that account has not signed for it in the history this page read.");
+    }
+    if (!del.settled) open.push("It owns more ledger objects than this page reads, so the page could not rule out a delegate that signs for it.");
+  }
+  if (open.length) return { sent: true, notes: [...notes, ...open], source, curve: "unknown" };
+  return { sent: true, notes: [...notes, "The keys that sign for this account are Ed25519, not secp256k1."], source, curve: "Ed25519" };
 }
 
 // ---------------------------------------------------------------- TON, Hedera

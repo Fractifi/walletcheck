@@ -234,6 +234,17 @@ test("XRPL: a key of unknown curve is public but neither red nor 'not named'", (
   }
 });
 
+test("XRPL: the advice fits the exposed key", () => {
+  const xrp: Detected = { chain: "xrp", kind: "account", label: "XRP", address: "rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh" };
+  const advice = (xrplKey?: Observation["xrplKey"]) => verdictFor(xrp, obs({ sent: true, xrplKey })).actions.join(" ");
+  assert.match(advice(), /disable the exposed master key/);
+  assert.match(advice("master"), /disable the exposed master key/);
+  assert.match(advice("regular"), /replace its regular key/);
+  assert.match(advice("signers"), /signer list/);
+  assert.match(advice("delegate"), /delegate's permission/);
+  for (const k of ["regular", "signers", "delegate"] as const) assert.doesNotMatch(advice(k), /master key/);
+});
+
 test("Hedera: a contract key is the Contract result, with no card", () => {
   const hbar: Detected = { chain: "hbar", kind: "account", label: "HBAR", address: "0.0.3045981" };
   const v = verdictFor(hbar, obs({ sent: null, contract: { owners: [] } }));
