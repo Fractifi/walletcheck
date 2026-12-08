@@ -305,4 +305,9 @@ test("a Solana address off the Ed25519 curve is a program's, with no key", async
   for (const a of ["3hNzYSQs2ziFhnXYzxNqQ1HGnW8pQs9Gf4KfoRErfw9i", "4YQqQKiuxVBye2MdTCZ8GtSvQXeayMbC6Weepyrgg7DG", "6nUbGcdHakpNsC79v1WxxBbHFMZi9AbXhHVt5gLGrvGF", "7CV691nhjbtc8BztGLLeX8K2UAjdE13UquQPyAScHnVZ", "8quffCmdTpsaLW7KqFixAtnqtkHxxBrHCHfushU3TWst", "9bZucpaB5cSFHD5DSTsvZftUqqP1KgC8SGQkVDu42BBe", "AnrA8DdaoTFhBh7j52usZuKHAw7KKsXdxGKKiEFp16jN", "D5XHm8T89quTkJoBettPe5qGH2hbQdAj77tScAjG8mg8", "DGb4xJ2FDUJMZkUr8uMsnqCCY9uWXAAF8TPfwtNXGn37", "DdVpf8wFcoSD6nMXPvSpqMTzQK2fXwarrFvJR7i9tg4g", "DkUCtL5y1yCbZVGJ2FTxiUpVyqpBkGsFyouXXjQU7AcJ", "E8wAHHZzx7yVUt93NgZYTbmMwKKRKRJ2jztfXrUpMVyh", "EHBT2yZEHyxnS9KkEg3dg99WXrRkoW7o6p8kwQSJBkjc", "FGETo8T8wMcN2wCjav8VK6eh3dLk63evNDPxzLSJra8B"])
     kinds.add((await found(a)).kind);
   assert.ok(kinds.has("program"), "the token account that is a program-derived address");
+  // No checksum: a typo in a wallet address lands here about half the time, so the line says so before Check.
+  for (const a of ["3hNzYSQs2ziFhnXYzxNqQ1HGnW8pQs9Gf4KfoRErfw9i", "4YQqQKiuxVBye2MdTCZ8GtSvQXeayMbC6Weepyrgg7DG", "6nUbGcdHakpNsC79v1WxxBbHFMZi9AbXhHVt5gLGrvGF"]) {
+    const f = await found(a);
+    if (f.kind === "program") assert.match(f.note ?? "", /no checksum/, a);
+  }
 });

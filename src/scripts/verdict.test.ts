@@ -285,22 +285,39 @@ test("research fixes of 8 December: keys shown by others' transactions, program 
   // A green result names the signatures someone else can put on-chain.
   assert.match(verdictFor(at("evm"), obs({ sent: false })).body.join(" "), /a permit, a gasless order or a multisig approval that someone else put on-chain/);
   assert.match(verdictFor(at("btc", "p2wpkh"), obs({ sent: false })).body.join(" "), /a multisig it co-signs for, once that spends/);
-  assert.doesNotMatch(verdictFor(at("ton"), obs({ sent: false })).title, /not on-chain/);
+  // Titles say what this address has shown, not that the key is nowhere on-chain.
+  assert.equal(verdictFor(at("ton"), obs({ sent: false })).title, "No transaction from this address has shown its key.");
+  assert.equal(verdictFor(at("btc", "p2wpkh"), obs({ sent: false, unused: true })).title, "This address has never been used, so it has not shown its key.");
+  // NEAR Intents on every 0x and TRON green, from a lookup or an answer; a TON wallet's near.com ID is its key.
+  for (const c of ["evm", "tron"] as const)
+    for (const [o, a] of [[obs({ sent: false }), undefined], [undefined, "no"]] as const)
+      assert.match(verdictFor(at(c), o, a).body.join(" "), /an intent signed with near\.com or another NEAR Intents app/, `${c} ${a ?? "lookup"}`);
+  assert.match(verdictFor(at("ton"), obs({ sent: false })).body.join(" "), /used this wallet with near\.com .* its public key is on NEAR/);
+  assert.match(verdictFor(at("tron"), obs({ sent: false })).body.join(" "), /imported into an Ethereum wallet, where it has a 0x address/);
   // No key exists for a Solana program address.
   const pda = verdictFor(at("sol", "program"), undefined);
   assert.equal(pda.flag, "No key");
   assert.doesNotMatch(pda.title + pda.body.join(" "), /public key is visible|is its public key/);
+  assert.match(pda.body.join(" "), /no checksum, and about half of all typos in a wallet address land here/);
   assert.equal(verdictFor(at("sol"), undefined).flag, "Public by design");
   // A TRON key can be replaced without moving funds.
-  assert.match(verdictFor(at("tron"), obs({ sent: true })).actions.join(" "), /hand its owner permission to a new key/);
-  // Bittensor: only a standard address is its key.
+  // The active permission holds the same key by default and can send TRX and tokens.
+  assert.match(verdictFor(at("tron"), obs({ sent: true })).actions.join(" "), /on the owner permission and on every active permission/);
+  // Bittensor: only a classical fixed-key address is its key, and the page cannot tell which it has.
   const tao = verdictFor(at("tao", "ss58"), undefined);
-  assert.equal(tao.title, "A standard Bittensor address is its public key.");
-  assert.match(tao.body.join(" "), /post-quantum \(ML-DSA-65 or Falcon\) wallet's address is not its key/);
+  assert.deepEqual([tao.flag, tao.title], ["Public if classical", "A classical Bittensor address is its public key."]);
+  assert.match(tao.body.join(" "), /post-quantum \(ML-DSA-65 or Falcon\) wallet's address is not its key, and neither is a rotating/);
   // A near.com ID for a Solana or TON wallet is hex too.
-  assert.match(secretVerdict("hex64").body.join(" "), /near\.com shows for a Solana or TON wallet/);
+  const hex64 = secretVerdict("hex64");
+  assert.match(hex64.body.join(" "), /NEAR Intents \(near\.com\) uses for a Solana, TON or Stellar wallet/);
+  assert.match(hex64.actions[0], /^If it is a private key and anyone else could have seen it/);
+  assert.match(secretVerdict("private-key").actions[0], /^If anyone else could have seen it/);
   // Drake advised those holding coins for others; the line for large holders says it is this page's reading.
   const red = verdictFor(at("evm"), obs({ sent: true })).actions.join(" ");
   assert.match(red, /If you hold coins for other people, Drake's advice/);
   assert.match(red, /our reading of his advice/);
+  // The same on the NEAR secp256k1 card.
+  const nearSecp = verdictFor(at("near", "named"), obs({ sent: true, curve: "secp256k1" })).actions.join(" ");
+  assert.match(nearSecp, /our reading of his advice/);
+  assert.doesNotMatch(nearSecp, /more than \$10M, or hold coins for other people/);
 });

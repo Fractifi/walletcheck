@@ -365,9 +365,9 @@ async function evm(addr: string): Promise<Observation> {
     return { sent: null, retry: true, notes, source: seen(hosts) };
   }
   notes.push(
-    `No transaction from it on the ${ok.length} chains we checked (${ok.map((r) => r.c.name).join(", ")}), and no actions on Hyperliquid's exchange. A transaction on any other EVM chain (X Layer, ZKsync, Blast, Injective and others) reveals the same key. So does using it on NEAR: from a NEAR account at this same 0x address, or with near.com or another NEAR Intents app, which publish some of what you sign on NEAR. If you have done either, treat the key as exposed.`,
+    `No transaction from it on the ${ok.length} EVM chains we checked (listed under What we check), and no actions on Hyperliquid's exchange. A transaction on any other EVM chain (X Layer, ZKsync, Blast, Injective and others) reveals the same key, and so does one from a NEAR account at this same 0x address: if it has sent on any of them, treat the key as exposed.`,
     // A near.com passkey account's ID is 0x + 20 bytes of keccak256("p256" || key): no Ethereum key behind it.
-    "A near.com account created with a passkey has a 0x address too, but no Ethereum key: a passkey uses P-256, a curve the 3 December warning did not name.",
+    "A near.com account created with a passkey has a 0x address too, but no Ethereum key, so this result says nothing about it. Its passkey's public key (P-256, a curve the 3 December warning did not name) is published on NEAR once it signs for your Main account.",
   );
   return { sent: false, notes, source: seen(hosts) };
 }
@@ -419,13 +419,8 @@ async function tron(a: string): Promise<Observation> {
   if (!r.success || !Array.isArray(r.data)) throw new LookupError("api.trongrid.io gave no answer");
   return {
     sent: r.data.length > 0,
-    notes: r.data.length
-      ? []
-      : [
-          "A key that only ever signed for another account (as a multisig or permission signer) would not show here.",
-          // The 20 bytes after TRON's 0x41 are the Ethereum address of the same key.
-          "A TRON key is an Ethereum-style key. If this one was also imported into an Ethereum wallet, its 0x address there is the same key: check that one too. And if you used this wallet with near.com or another NEAR Intents app, some of what you signed there is published on NEAR, where anyone can work out the key: treat it as exposed.",
-        ],
+    // A signature for another account, and the same key's 0x form, are on the card (verdict.ts leaks() and scope()).
+    notes: [],
     source: seen(["api.trongrid.io"]),
   };
 }
@@ -727,7 +722,7 @@ const N_CONTRACT = "Its contract code can move its funds, in the ways that code 
 const N_CODE_TOO = "It also runs contract code, which can move its funds in the ways that code allows, whichever keys it holds.";
 const N_LOCKED = "It has no full-access key and no contract, so no key can send its NEAR.";
 const N_UNINIT = "This 0u account has received funds but has not been set up yet. Its address holds only a hash of its keys, and they become public when it is set up.";
-const N_MISSING_NAMED = "Check the name against your wallet. A NEAR name exists only once it has been created, and this page looked on NEAR mainnet. A near.com account is not a NEAR account: if you signed in with a wallet, your near.com address is that wallet's own address, so check that.";
+const N_MISSING_NAMED = "Check the name against your wallet. A NEAR name exists only once it has been created, and this page looked on NEAR mainnet. If you were checking a near.com account, paste the address of the wallet you signed in with.";
 const N_MISSING_0S = "A 0s address belongs to a contract account, and none has been deployed at this one yet. Such an account starts with no key: its contract controls it.";
 
 const nearCurve = (pk: unknown) =>

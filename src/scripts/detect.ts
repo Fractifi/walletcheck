@@ -228,7 +228,7 @@ export async function detect(raw: string): Promise<Detection> {
     if (bytes && bytes.length === 32 && s.length >= 32 && s.length <= 44)
       return onEd25519Curve(bytes)
         ? { ok: true, found: { chain: "sol", kind: "account", address: s, label: "Solana (base58, 32 bytes)" } }
-        : { ok: true, found: { chain: "sol", kind: "program", address: s, label: "Solana program address (no key)" } };
+        : { ok: true, found: { chain: "sol", kind: "program", address: s, label: "Solana program address (no key)", note: NO_CHECKSUM } };
     if (body === null && s.length >= 25 && s.length <= 35 && /^[13LMDA9tTr]/.test(s)) return { ok: false, reason: "checksum" };
   }
   return { ok: false, reason: "unknown" };

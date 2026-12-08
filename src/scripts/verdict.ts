@@ -81,17 +81,21 @@ function scope(d: Detected, obs?: Observation): string[] {
       ? "Your answer covers this address. Its key is the same on every EVM chain, so a transaction on any of them reveals it."
       : `Your answer covers this address on ${name} only.`
     : `This page checked this address on ${name}${obs.alsoOn ? ` and ${CHAIN_NAMES[obs.alsoOn]}` : ""} only.`;
-  return [`${where} If the same private key was also used for another coin (imported into a wallet for that coin, say), a signature there carries the public key or lets anyone work it out, and this page does not look there.`];
+  const elsewhere = d.chain === "tron" ? "imported into an Ethereum wallet, where it has a 0x address" : "imported into a wallet for that coin";
+  return [`${where} If the same private key was also used for another coin (${elsewhere}, say), a signature there carries the public key or lets anyone work it out, and this page does not look there.`];
 }
 
 // A signature shows the key whoever puts it on-chain: the address itself need not send anything.
 function leaks(d: Detected): string {
   const xpub = "So can an extended public key (xpub) shared with an app.";
   return d.chain === "evm" || d.chain === "tron"
-    ? `A signature can show its key without any transaction from it: a permit, a gasless order or a multisig approval that someone else put on-chain, or a message you signed and shared. ${xpub}`
+    ? `A signature can show its key without any transaction from it: a permit, a gasless order or a multisig approval that someone else put on-chain, an intent signed with near.com or another NEAR Intents app (some are published on NEAR), or a message you signed and shared. ${xpub}`
     : ["btc", "ltc", "doge", "bch", "zec"].includes(d.chain)
       ? `A signature can show its key without a spend from this address: a multisig it co-signs for, once that spends, or a message you signed and shared. ${xpub}`
-      : `A signature can show its key without a transaction from it: a signature for another account, or a message you signed and shared. ${xpub}`;
+      : `A signature can show its key without a transaction from it: a signature for another account, or a message you signed and shared. ${xpub}${
+          // NEAR Intents names a TON wallet by its public key.
+          d.chain === "ton" ? " If you used this wallet with near.com or another NEAR Intents app, its public key is on NEAR, which names a TON wallet by its key." : ""
+        }`;
 }
 
 function moveAdvice(d: Detected, xrplKey?: Observation["xrplKey"]): string {
@@ -115,8 +119,9 @@ function moveAdvice(d: Detected, xrplKey?: Observation["xrplKey"]): string {
     case "avax-xp":
       return "When you next move these coins, send them to a new X- or P-Chain address in your own wallet and do not reuse this one.";
     case "tron":
-      // AccountPermissionUpdate: the owner permission can name a new key, and the funds stay put.
-      return "A TRON account can hand its owner permission to a new key that has never signed, without moving its funds. Do it only in a wallet that supports it: a wrong permission can lock the account. Large holders can do that, or move to a new account that has never sent anything.";
+      // One AccountPermissionUpdate carries the owner and every active permission. A new account's
+      // active permission (id 2) holds the same key and can send TRX and tokens, so the owner alone is not enough.
+      return "A TRON account can move control to a new key that has never signed, without moving its funds: one permission update that puts the new key on the owner permission and on every active permission. By default the active permission holds the same key as the owner and can send TRX and tokens, so changing only the owner leaves the exposed key able to move them. The new key becomes public too once it signs. Do it only in a wallet that supports it: a wrong permission can lock the account. Large holders can do that, or move to a new account that has never sent anything.";
     default:
       return "On most account chains the key cannot be changed, and it is public once the account has sent anything. Large holders can move to a new account that has never sent anything and only receive there, until wallets offer signatures that resist this attack.";
   }
@@ -138,11 +143,13 @@ export function secretVerdict(kind: Secret): Verdict {
     ],
     actions: ["If anyone else could have seen it, move your coins to a new wallet with a new recovery phrase now.", "Then paste one of your receiving addresses here instead.", SCAM],
   };
-  if (kind === "hex64")
+  if (kind === "hex64") {
     v.body.push(
       "A NEAR implicit account ID looks exactly the same. If that is what you pasted: the ID is the Ed25519 public key the account started with, so that key is public, on a curve the 3 December warning did not name. The account may have other keys by now, and this page cannot look them up, because it cannot tell such an ID from a private key.",
-      "So does the address near.com shows for a Solana or TON wallet: it is that wallet's public key, written in hex. Paste the wallet's own address instead.",
+      "The 64-hex ID NEAR Intents (near.com) uses for a Solana, TON or Stellar wallet looks the same: it is that wallet's Ed25519 public key, public on NEAR once the account is used, on a curve the 3 December warning did not name. Paste the wallet's own address instead.",
     );
+    v.actions[0] = "If it is a private key and anyone else could have seen it, move your coins to a new wallet with a new recovery phrase now.";
+  }
   return v;
 }
 
@@ -192,7 +199,11 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
   if (d.chain === "sol" && d.kind === "program")
     return {
       tone: "info", flag: "No key", title: "No private key exists for this address.",
-      body: ["It is not on the Ed25519 curve, so it is not a wallet's public key. It belongs to a program (a multisig vault, a token account or another program-derived address), and only that program can move what it holds."],
+      body: [
+        "It is not on the Ed25519 curve, so it is not a wallet's public key. If it is in use, it belongs to a program (a multisig vault, a token account or another program-derived address), and only that program can move what it holds.",
+        // About half of all 32-byte strings are off the curve, so a typo lands here half the time.
+        "Solana addresses have no checksum, and about half of all typos in a wallet address land here. If you meant your own wallet, copy its address again from the wallet.",
+      ],
       actions: ["Check the wallet addresses that can make the program move it, such as a multisig's members or a token account's owner: their keys are what matter."],
       source,
     };
@@ -239,8 +250,10 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
                 ]
             : [
                 d.chain === "tao"
-                    ? "A standard (sr25519 or Ed25519) Bittensor wallet's address is its public key, so it has been public since the wallet was created. A post-quantum (ML-DSA-65 or Falcon) wallet's address is not its key, and this page cannot tell the two apart without a lookup. Bittensor's own wallet docs explain both; never type your seed into a website."
-                    : `On ${name} a wallet's address is its public key, so it has been public since the address was created. A new address does not change that.`,
+                    ? "A classical (sr25519 or Ed25519) Bittensor wallet with a fixed key has its public key as its address, so it has been public since the wallet was created. A post-quantum (ML-DSA-65 or Falcon) wallet's address is not its key, and neither is a rotating (hashed) wallet's. This page does not tell them apart. Bittensor's own wallet docs explain each kind; never type your seed into a website."
+                    : `On ${name} a wallet's address is its public key, so it has been public since the address was created. A new address does not change that.${
+                        d.chain === "sol" ? " If this is a token account rather than your wallet, check the wallet that owns it." : ""
+                      }`,
                 NOT_NAMED(d.chain === "tao" ? "sr25519 (Bittensor's default)" : "Ed25519"),
               ];
     const namedCurve = taproot || mweb || (keyState && obs?.curve === "secp256k1");
@@ -248,7 +261,9 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
     const curveUnknown = keyState && !obs?.curve;
     return {
       // One label per color: a public key on the curve the warning named is exposed, by design.
-      tone: namedCurve ? "bad" : "info", flag: namedCurve ? "Exposed by design" : curveUnknown ? "Public, curve unknown" : "Public by design",
+      tone: namedCurve ? "bad" : "info",
+      // A Bittensor address is its key only for a classical fixed-key wallet, which the page cannot tell.
+      flag: namedCurve ? "Exposed by design" : curveUnknown ? "Public, curve unknown" : d.chain === "tao" ? "Public if classical" : "Public by design",
       title: taproot
         ? "Taproot addresses show their public key."
         : mweb
@@ -256,14 +271,14 @@ export function verdictFor(d: Detected, obs: Observation | undefined, answer?: A
           : keyState && !obs
             ? d.chain === "hbar" ? "On Hedera, an account's key is usually public from the day it is created." : "On NEAR, an account's keys are usually public from the day it is created."
             : d.chain === "tao"
-              ? "A standard Bittensor address is its public key."
+              ? "A classical Bittensor address is its public key."
               : `On ${name}, your public key is visible by design.`,
       body,
       actions: taproot || mweb
         ? [CALM, BIG, `To hide the key, move the coins to a new native SegWit address (${d.chain === "ltc" ? "ltc1q" : "bc1q"}) in your own wallet when you next transact.`]
         : d.chain === "near"
           ? namedCurve
-            ? [CALM, "If you hold more than $10M, or hold coins for other people, plan to replace this secp256k1 key within weeks (Drake suggests 8 to 12). A NEAR account can add a new full-access key and then delete the old one, without moving its funds. NEAR also accepts post-quantum ML-DSA-65 keys where your wallet supports them.", SCAM]
+            ? [CALM, "If you hold coins for other people, Drake's advice is to migrate within weeks (he suggests 8 to 12); on NEAR that means replacing this secp256k1 key. If you hold more than $10M yourself, the same plan is our reading of his advice, since he says the largest holdings are most at risk. A NEAR account can add a new full-access key and then delete the old one, without moving its funds. NEAR also accepts post-quantum ML-DSA-65 keys where your wallet supports them.", SCAM]
             : [CALM, NEAR_SWITCH]
         : [`Watch ${name}'s official channels. If a key upgrade is needed, your wallet will tell you how to move.`, CALM],
       source,
