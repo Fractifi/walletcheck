@@ -111,7 +111,8 @@ test("Bitcoin: the Bitcoin Cash side not answering is 'not sure', not 'no'", asy
   stub({ "mempool.space": esplora(0), "api.haskoin.com": haskoin("down") });
   assert.equal((await lookup(btc)).sent, null);
   stub({ "mempool.space": esplora(0), "api.haskoin.com": haskoin({ received: 100, confirmed: 100 }) });
-  assert.equal((await lookup(btc)).sent, false);
+  const both = await lookup(btc);
+  assert.deepEqual([both.sent, both.alsoOn], [false, "bch"]);
 });
 
 test("a Bitcoin Cash address spent on the Bitcoin side is exposed (CashAddr to legacy)", async () => {
@@ -174,7 +175,11 @@ test("a Bitcoin Cash address with no Bitcoin form is not stuck on 'not sure'", a
   const { cashaddrEncode } = await import("./encoding.ts");
   const p2sh32 = cashaddrEncode("bitcoincash", 1, new Uint8Array(32).fill(7));
   stub({ "api.haskoin.com": haskoin({ received: 100, confirmed: 100 }) });
-  assert.equal((await lookup({ chain: "bch", kind: "p2sh", label: "BCH", address: p2sh32 })).sent, false);
+  const alone = await lookup({ chain: "bch", kind: "p2sh", label: "BCH", address: p2sh32 });
+  assert.deepEqual([alone.sent, alone.alsoOn], [false, undefined]);
+  stub({ "api.haskoin.com": haskoin({ received: 100, confirmed: 100 }, { received: 100, confirmed: 100 }) });
+  const both = await lookup({ chain: "bch", kind: "p2pkh", label: "BCH", address: "bitcoincash:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a" });
+  assert.deepEqual([both.sent, both.alsoOn], [false, "btc"]);
 });
 
 test("XRPL: an unreadable history for a missing account is 'not sure'", async () => {

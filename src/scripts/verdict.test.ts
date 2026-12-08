@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { verdictFor, secretVerdict } from "./verdict.ts";
 import type { Detected } from "./detect.ts";
-import type { Observation } from "./checks.ts";
+import { CHAIN_NAMES, type Observation } from "./checks.ts";
 
 const obs = (o: Partial<Observation>): Observation => ({ sent: null, notes: [], source: "test", ...o });
 const btc: Detected = { chain: "btc", kind: "p2pkh", label: "BTC", address: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa" };
@@ -250,4 +250,32 @@ test("Hedera: a contract key is the Contract result, with no card", () => {
   const v = verdictFor(hbar, obs({ sent: null, contract: { owners: [] } }));
   assert.equal(v.flag, "Contract");
   assert.doesNotMatch(v.title, /public key/);
+});
+
+test("a green result for an address says what it covers: this address, on the chain looked up or answered for", () => {
+  let green = 0;
+  for (const chain of Object.keys(CHAIN_NAMES) as Detected["chain"][]) {
+    const d = { chain, kind: "account", label: chain, address: "x" } as Detected;
+    for (const [o, answer] of [[obs({ sent: false }), undefined], [obs({ sent: false, unused: true }), undefined], [undefined, "no"]] as const) {
+      const v = verdictFor(d, o, answer);
+      if (v.flag !== "Not exposed") continue;
+      green++;
+      const lines = v.body.filter((b) => / covers this address| checked this address on /.test(b));
+      if (chain === "evm" && o) { assert.equal(lines.length, 0, "an 0x lookup's own note names its chains"); continue; }
+      assert.equal(lines.length, 1, `${chain} ${answer ?? "lookup"}`);
+      const [line] = lines;
+      if (!o) assert.doesNotMatch(line, /checked/, `${chain}: an answer is not a check`);
+      else assert.match(line, new RegExp(`checked this address on ${CHAIN_NAMES[chain]} only`));
+      if (chain !== "evm" || o) assert.match(line, /carries the public key or lets anyone work it out/);
+    }
+  }
+  assert.ok(green >= 30, `only ${green} green cases`);
+  // Both Bitcoin chains, when the lookup checked both.
+  const btc = { chain: "btc", kind: "p2wpkh", label: "BTC", address: "bc1q" } as Detected;
+  assert.match(verdictFor(btc, obs({ sent: false, alsoOn: "bch" })).body.join(" "), /on Bitcoin and Bitcoin Cash only/);
+  const bch = { chain: "bch", kind: "p2pkh", label: "BCH", address: "bitcoincash:q" } as Detected;
+  assert.match(verdictFor(bch, obs({ sent: false, alsoOn: "btc" })).body.join(" "), /on Bitcoin Cash and Bitcoin only/);
+  // An 0x answer: the same key on every EVM chain.
+  const evm = { chain: "evm", kind: "account", label: "EVM", address: "0x" } as Detected;
+  assert.match(verdictFor(evm, undefined, "no").body.join(" "), /same on every EVM chain/);
 });

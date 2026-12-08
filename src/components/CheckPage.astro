@@ -231,6 +231,10 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
           <p>To spend, you sign. A Bitcoin spend puts the public key next to the signature, and on Ethereum anyone can work the key out from the signature. Receiving at a hashed address (1..., 3..., bc1q, 0x) never reveals it. Taproot and some other formats show the key from the start.</p>
         </details>
         <details name="faq">
+          <summary><h3 class="h6">Does it check my key on other chains?</h3></summary>
+          <p>No. It checks the address you paste, on its own chain. A 0x address has the same key on every EVM chain, including ones this page does not list, so a transaction on any of them reveals it. Most Bitcoin and Bitcoin Cash addresses are checked on both chains, which share keys from before their split. Apart from that, most wallets use a different key for each coin. But when one private key is used for two coins (imported into a wallet for another coin, or a fork coin claimed from Bitcoin), one signature with it on either chain makes it public on both: a signature carries the public key or lets anyone work it out, and from the key anyone can work out the addresses made from it. If that is you, check each of those addresses, and treat the key as exposed if any of them has sent.</p>
+        </details>
+        <details name="faq">
           <summary><h3 class="h6">My wallet uses many addresses. Which do I check?</h3></summary>
           <p>Every address that holds coins. Bitcoin wallets send change to a new address each time, so your coins are often not at the address on your receive screen. Your wallet's coin or address list shows where they are.</p>
         </details>

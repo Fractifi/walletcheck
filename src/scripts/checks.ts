@@ -42,6 +42,8 @@ export interface Observation {
   controlled?: boolean;
   /** No account has this ID (NEAR): a typo, or a name nobody has created. */
   missing?: boolean;
+  /** The same key was also looked up on this chain (Bitcoin and Bitcoin Cash share keys from before their split). */
+  alsoOn?: ChainId;
   /** XRPL: which key that can sign for the account is on secp256k1 (or, unread, XRPL's default). */
   xrplKey?: "master" | "regular" | "signers" | "delegate";
 }
@@ -211,7 +213,7 @@ async function esplora(d: Detected, base: string, hrp: "bc" | "ltc"): Promise<Ob
     notes.push("Bitcoin Cash coins at the same key could not be checked (api.haskoin.com did not answer), so we cannot tell yet.");
     return { sent: null, retry: true, holds: bal > 0, notes, source: seen(hosts) };
   }
-  return { sent: false, holds: bal > 0, unused: txs === 0, notes, source: seen(hosts) };
+  return { sent: false, holds: bal > 0, unused: txs === 0, notes, source: seen(hosts), alsoOn: legacy ? "bch" : undefined };
 }
 
 // ---------------------------------------------------------------- Dogecoin, Bitcoin Cash, Zcash
@@ -262,7 +264,7 @@ async function haskoinBch(d: Detected): Promise<Observation> {
     notes.push("The Bitcoin side of the same key could not be checked, so we cannot tell yet.");
     return { sent: null, retry: true, holds, notes, source };
   }
-  return { sent: false, holds, unused: b.txs === 0, notes, source };
+  return { sent: false, holds, unused: b.txs === 0, notes, source, alsoOn: legacy ? "btc" : undefined };
 }
 
 async function zelcoreZec(a: string): Promise<Observation> {
