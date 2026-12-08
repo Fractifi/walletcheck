@@ -65,8 +65,8 @@ test("pressing it looks the account up on NEAR only, and the card says the first
   assert.equal(byId["kc-share-addr"].hidden, true);
 });
 
-test("text that cannot be a NEAR account ID (off the curve, or upper case) gets no button", async () => {
-  for (const s of [OFF_CURVE, IMPLICIT.toUpperCase()]) {
+test("text that cannot be a NEAR account ID (off the curve, upper case, a payment link, text after a ?) gets no button", async () => {
+  for (const s of [OFF_CURVE, IMPLICIT.toUpperCase(), `bitcoin:${IMPLICIT}?amount=1`, `${IMPLICIT}?abandon ability able`]) {
     calls.length = 0;
     await paste(s);
     assert.equal(byId["kc-flag"].textContent, "Not an address");
