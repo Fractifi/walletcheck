@@ -8,15 +8,24 @@ interface Props {
   ogAlt: string;
   /** A result card's page: its own preview image and URL, kept out of search results. */
   card?: Card;
+  /** Another page of this site (such as "/canton-pq"): its own URL, an article, not the check. */
+  path?: string;
 }
-const { title, description, card } = Astro.props;
+const { title, description, card, path } = Astro.props;
 const SITE = "https://pubkeycheck.greywick.digital";
-const ogUrl = card ? `${SITE}/r/${card.slug}` : `${SITE}/`;
+const ogUrl = card ? `${SITE}/r/${card.slug}` : `${SITE}${path ?? "/"}`;
 // A card page is its own page, kept out of search by noindex: one signal, so its canonical is itself.
 const canonical = ogUrl;
 const ogImage = card ? `${SITE}/assets/cards/${card.slug}.png?v=${cardHash(card)}` : `${SITE}/assets/og.png?v=2026-12-08b`;
 const ogAlt = card ? `${card.who} ${card.what}. ${card.flag}. ${card.sub} Check yours at pubkeycheck.greywick.digital.` : Astro.props.ogAlt;
-const jsonLd = JSON.stringify({
+const jsonLd = JSON.stringify(path ? {
+  "@context": "https://schema.org",
+  "@type": "Article",
+  headline: title,
+  url: canonical,
+  description,
+  publisher: { "@type": "Organization", name: "Greywick Digital", url: "https://greywick.digital/" },
+} : {
   "@context": "https://schema.org",
   "@type": "WebApplication",
   name: "Wallet check",
