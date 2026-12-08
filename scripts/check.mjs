@@ -57,6 +57,10 @@ if (!/<link rel="canonical" href="https:\/\/pubkeycheck\.greywick\.digital\/cant
 if ((pq.match(/<h1[\s>]/g) ?? []).length !== 1) bad("canton-pq must have one <h1>");
 const pages = [["index.html", html], ["demo.html", demo], ["canton-pq.html", pq], ...CARDS.map((c) => [`r/${c.slug}.html`, existsSync(new URL(`../dist/r/${c.slug}.html`, import.meta.url)) ? readFileSync(new URL(`../dist/r/${c.slug}.html`, import.meta.url), "utf8") : ""])];
 for (const [name, html] of pages) {
+// Greywick Digital voice: no em dashes in any page's visible copy, and a description Google will not cut.
+if (html.replace(/<script[\s\S]*?<\/script>/g, " ").replace(/<style[\s\S]*?<\/style>/g, " ").replace(/<[^>]+>/g, " ").includes("\u2014")) bad(`em dash in the visible copy of ${name}`);
+const d = /<meta name="description" content="([^"]*)"/.exec(html)?.[1] ?? "";
+if (html && (!d || d.length > 165)) bad(`${name}: meta description missing or ${d.length} chars`);
 for (const needle of ["googletagmanager", "google-analytics.com", "gtag(", "reb2b", "plausible.io", "posthog", "cdn.segment.com", "hotjar"])
   if (html.toLowerCase().includes(needle)) bad(`tracker string in ${name}: ${needle}`);
 // Vercel's stock component sends the whole URL, and a shared link carries the address after the #.

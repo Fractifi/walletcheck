@@ -1,10 +1,10 @@
 ---
 // The Canton post-quantum proof of concept, on its own page. Every figure below is from the run's
-// receipt of 8 December 2026, published with its files and write-up in the PoC repository (POC_REPO).
+// receipts of 8 December 2026; the run's files and write-up are in the PoC repository (POC_REPO).
 // ASSUMED: the share image is the wallet check's own card, so ogAlt describes that card.
 import Layout from '../layouts/Layout.astro';
 
-const title = 'Proof of concept: a Canton network that signs only with post-quantum keys | Greywick Digital';
+const title = 'Canton with ML-DSA-65 signing: a proof of concept | Greywick Digital';
 const description = 'A Greywick Digital proof of concept: a private Canton 3.8.0 test network whose nodes sign only with ML-DSA-65, using its experimental post-quantum setting.';
 const ogAlt = 'Is your public key already on-chain? A free address check by Greywick Digital for the 50 largest coins. It runs in your browser and never stores your address.';
 const BOOKING_URL = 'https://cal.com/greywick.digital/30min';
@@ -16,9 +16,9 @@ const CANTON_380_SHA256 = '31905988ae3d3470ee0412ee912a03a78c72236737f925d08c401
 const POC_REPO = 'https://github.com/Fractifi/canton-pqc-poc';
 const STEPS = [
   {
-    step: "Start a participant, a sequencer and a mediator. All nine of their signing keys are ML-DSA-65, and each node's self-signed root delegation carries a 3,309-byte ML-DSA-65 signature.",
+    step: "Start a participant, a sequencer and a mediator. All nine of their signing keys are ML-DSA-65, and each node's self-signed namespace root certificate carries a 3,309-byte ML-DSA-65 signature.",
     refs: ['122098e24072bb8e407b37eca6d493378c20d94f27cb7634379f380da10bed29292a', '12208684a1809171b36df8c387f33f221480a522b9bcaedf6df18eb2d4ca4dbac93b', '12205f1a6c77f73479d2a008972300353f099224c0876c4126991a0e0562165306ba'],
-    kind: 'Root delegation hashes, serial 1 each',
+    kind: 'Namespace root certificate hashes, serial 1 each',
     time: '11:24:09',
   },
   {
@@ -45,7 +45,7 @@ const STEPS = [
       <div class="page-head page-head--wide">
         <p class="tag">Proof of concept</p>
         <h1 class="h1">Proof of concept: a Canton network that signs only with post-quantum keys.</h1>
-        <p class="lede">Canton already ships with ML-DSA-65, a post-quantum signature. We turned it on and ran a Canton network whose nodes sign only with ML-DSA-65, from their first keys to a committed transaction.</p>
+        <p class="lede">Canton already ships with ML-DSA-65, a post-quantum signature scheme. We turned it on and ran a Canton network whose nodes sign only with ML-DSA-65, from their first keys to a committed transaction.</p>
         <p class="kc-why"><strong>This is a proof of concept.</strong> It ran on a private test network with Canton 3.8.0's experimental ML-DSA-65 setting, not on Canton Network MainNet or the Global Synchronizer, with test keys only and no real funds.</p>
       </div>
     </div>
@@ -62,8 +62,8 @@ const STEPS = [
         </div>
       </div>
       <div class="kc-prose" data-rv>
-        <p>Canton ships with ML-DSA-65, the post-quantum signature NIST standardized in <a class="link-u" href={FIPS_204} target="_blank" rel="noopener noreferrer">FIPS 204</a>. In Canton 3.7.3 and 3.8.0 it is an experimental crypto option that a node turns on with <code>crypto.enable-experimental = true</code>, on the stable protocol, and a synchronizer whose members all turn it on can require it.</p>
-        <p>On 8 December 2026 we ran Canton 3.8.0 on the stable protocol (version 38) as a private, in-memory test network on one machine, with an ML-DSA-65-only signing profile: the synchronizer accepts no other signing key or algorithm. Its participant, sequencer and mediator signed with ML-DSA-65 keys, a party was allocated under the participant's ML-DSA-65 namespace key, and a contract created as that party was committed. We measured ML-DSA-65 signatures on the three nodes' root delegations, on the participant's confirmation and on the mediator's verdict.</p>
+        <p>Canton ships with ML-DSA-65, the post-quantum signature scheme NIST standardized in <a class="link-u" href={FIPS_204} target="_blank" rel="noopener noreferrer">FIPS 204</a>. In Canton 3.7.3 and 3.8.0 it is an experimental crypto scheme on the stable protocol: a node makes it available with <code>crypto.enable-experimental = true</code> and selects it under <code>crypto.signing.keys</code> and <code>crypto.signing.algorithms</code>, and a synchronizer whose members all support it can require it.</p>
+        <p>On 8 December 2026 we ran Canton 3.8.0 on the stable protocol (version 38) as a private, in-memory test network on one machine, with an ML-DSA-65-only signing profile: the synchronizer accepts no other signing key or algorithm. Its participant, sequencer and mediator signed with ML-DSA-65 keys, a party was allocated under the participant's ML-DSA-65 namespace key, and a contract created as that party was committed. We measured ML-DSA-65 signatures on the three nodes' namespace root certificates, on the participant's confirmation and on the mediator's verdict.</p>
         <p>This proof of concept covers signing. Encryption of transaction data kept Canton's classical defaults, the nodes talked only over loopback, and we measured neither.</p>
         <p>Why it matters: most Canton keys today are Ed25519 or P-256, elliptic curves that a large enough quantum computer could break, and every member of a synchronizer can read a party's public keys in its topology.</p>
       </div>
@@ -80,7 +80,7 @@ const STEPS = [
       </div>
       <div class="tbl-wrap" data-rv>
         <table class="tbl">
-          <caption class="micro">Each step, as the network recorded it on 8 December 2026</caption>
+          <caption class="micro">Each step on 8 December 2026, with the UTC time we read it back (steps 1 and 3) or it took effect (step 2). A new run makes fresh keys, so its hashes differ.</caption>
           <thead><tr><th scope="col">Step</th><th scope="col">Reference</th><th scope="col">Time (UTC)</th></tr></thead>
           <tbody>
             {STEPS.map((s, i) => (
@@ -117,9 +117,9 @@ const STEPS = [
       </div>
       <div class="kc-prose" data-rv>
         <ul class="bullets kc-list">
-          <li>Enabling ML-DSA-65 on the Global Synchronizer.</li>
-          <li>ML-DSA-65 for externally signed parties, so wallets that hold their own keys can use it too. Canton 3.8.0 does not yet allocate an external party with an ML-DSA-65 key, and its interactive submission API does not yet take ML-DSA-65 signatures.</li>
-          <li>A move path for existing parties. A party's ID is bound to its namespace key, so an existing party moves to post-quantum keys by moving its assets to a new party created with ML-DSA-65 keys.</li>
+          <li>Canton taking ML-DSA-65 out of experimental status, and enabling it on the Global Synchronizer.</li>
+          <li>ML-DSA-65 for externally signed parties, so wallets that hold their own keys can use it too. Canton 3.8.0's Ledger API takes only Ed25519 and ECDSA signatures from external signers: it refused an ML-DSA-65-signed external party in our run, and interactive submission uses the same check.</li>
+          <li>A move path for existing parties. A party's ID is bound to its namespace root key, which Canton cannot retire while keeping the ID, so to leave classical keys behind, an existing party moves its assets to a new party created with ML-DSA-65 keys.</li>
           <li>Post-quantum encryption, such as ML-KEM, for transaction data and for the network's transport.</li>
         </ul>
         <p><a class="link-u" href={POC_REPO} target="_blank" rel="noopener noreferrer">Read the full write-up</a></p>
