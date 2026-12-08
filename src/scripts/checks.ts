@@ -723,9 +723,9 @@ const N_CODE_TOO = "It also runs contract code, which can move its funds in the 
 const N_LOCKED = "It has no full-access key and no contract, so no key can send its NEAR.";
 const N_UNINIT = "This 0u account has received funds but has not been set up yet. Its address holds only a hash of its keys, and they become public when it is set up.";
 const N_MISSING_NAMED = "Check the name against your wallet. A NEAR name exists only once it has been created, and this page looked on NEAR mainnet. If you were checking a near.com account, paste the address of the wallet you signed in with.";
-const N_IMPLICIT = "This is an implicit account: its ID is the Ed25519 public key it was created with, written in hex, so that key has been public since the account was created (Ed25519, a curve the 3 December warning did not name).";
+const N_IMPLICIT = "This is an implicit account: its ID is the Ed25519 public key it was created with, written in hex, so that key has been public since the account was created.";
 const N_IMPLICIT_GONE = "That key no longer controls the account: it has been removed from the account's keys. If the account were deleted, a payment to this ID could create it again with that key, so keep the account open.";
-const N_MISSING_IMPLICIT = "No account has this ID on NEAR mainnet now. A payment to it would create one controlled by the Ed25519 key the ID spells out, so that key is already public (Ed25519, a curve the 3 December warning did not name). If it is the ID NEAR Intents (near.com) uses for a Solana, TON or Stellar wallet, paste that wallet's own address instead.";
+const N_MISSING_IMPLICIT = "No account has this ID on NEAR mainnet now. A payment to it would create one controlled by the Ed25519 key the ID spells out, so that key is already public. If it is the ID NEAR Intents (near.com) uses for a Solana, TON or Stellar wallet, paste that wallet's own address instead.";
 const N_MISSING_0S = "A 0s address belongs to a contract account, and none has been deployed at this one yet. Such an account starts with no key: its contract controls it.";
 
 const nearCurve = (pk: unknown) =>
