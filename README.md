@@ -23,6 +23,7 @@ The page says it never sees or stores your address. That holds because:
 | `src/scripts/main.ts` | DOM wiring. Everything goes in through `textContent` |
 | `src/lib/coins.ts` | The 50-coin coverage table (CoinMarketCap, read on the date in `RANKED_ON`) |
 | `public/assets/greywick.css`, `greywick.js`, `fonts/` | The Greywick Digital design kit, copied from `Fractifi/greywick-site` |
+| `public/assets/coins/` | The coin logos under the address field, white, from the open-source cryptocurrency-icons set (CC0, `LICENSE.md` there) |
 | `scripts/og.html` | Source of the share card `public/assets/og.png` |
 | `src/lib/cards.ts` | Result cards: one share page (`/r/<chain>-<result>`) and preview image per coin and result, never an address |
 | `scripts/card.html`, `scripts/cards.mjs` | Source and renderer of `public/assets/cards/*.png` (`node scripts/cards.mjs`, headless Chrome) |
@@ -39,4 +40,4 @@ Every push to `main` deploys to production on Vercel (team `fractifi`, project `
 
 ## License
 
-The code is public so that anyone can check what the page does with an address. Copyright 2026 Greywick Digital, all rights reserved. The Host Grotesk font in `public/assets/fonts/` is under the SIL Open Font License 1.1 (`public/assets/fonts/OFL.txt`).
+The code is public so that anyone can check what the page does with an address. Copyright 2026 Greywick Digital, all rights reserved. The Host Grotesk font in `public/assets/fonts/` is under the SIL Open Font License 1.1 (`public/assets/fonts/OFL.txt`). The coin logos in `public/assets/coins/` are from cryptocurrency-icons, under CC0 1.0 (`public/assets/coins/LICENSE.md`); each logo belongs to its project.

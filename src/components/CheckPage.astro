@@ -15,10 +15,10 @@ import { EVM_CHAIN_NAMES } from '../scripts/checks';
 // nothing else (src/scripts/csp.test.ts keeps them in step). Quotes below were read from the X
 // API and the sources linked, 7 December 2026.
 
-const title = 'Wallet check: is your public key already on-chain? | Greywick Digital';
-const description = 'Paste a public address from any of the 50 largest coins and see if its public key is already on-chain. Runs in your browser. We never see your address.';
+const title = 'Check if your wallet’s public key is exposed | Greywick Digital';
+const description = 'Paste an address from any of the 50 largest coins and check if its public key is exposed. Runs in your browser. We never see your address.';
 // The card's text. scripts/check.mjs fails if it stops carrying the h1 below.
-const ogAlt = 'Is your public key already on-chain? A free address check by Greywick Digital for the 50 largest coins. It runs in your browser and never stores your address.';
+const ogAlt = 'Check if your wallet’s public key is exposed. A free address check by Greywick Digital for the 50 largest coins. It runs in your browser and never stores your address.';
 // The result card's offer and the hero's timeline link. Plain links: nothing about the check goes with them.
 const BOOKING_URL = 'https://cal.com/greywick.digital/30min';
 const SERVICE_URL = 'https://greywick.digital/post-quantum';
@@ -33,76 +33,96 @@ const GLASSNODE = 'https://research.glassnode.com/measuring-bitcoins-quantum-exp
 const PRIVACY_POOLS = 'https://x.com/0xprivacypools/status/2129629164882006054';
 const RAILGUN = 'https://x.com/RAILGUN_Project/status/2129601273343402406';
 const LEDGER = 'https://www.ledger.com/quantum-resistance';
+// The coins named under the field; the rest are in the table under Which coins we check.
+const SHOWN = ['btc', 'eth', 'usdt', 'usdc', 'xrp', 'sol', 'doge'];
 ---
-
 
 <Layout title={title} description={description} ogAlt={ogAlt} card={card}>
 <main class="as-main" id="main">
 
-  <section class="page kc-top">
+  <section class="kc-hero" id="kc-top">
     <div class="dots dots--hero" aria-hidden="true"><div class="dots-i"></div></div>
-    <div class="page-col">
-      <div class="page-head page-head--wide">
-        <p class="tag">Wallet check</p>
-        <h1 class="h1">Is your public key already on-chain?</h1>
-        <p class="kc-why">Some leading researchers now think the math behind Bitcoin and Ethereum keys is weaker than believed. An attack needs the public key, which most addresses reveal the first time they send and some show from the start. No attack has been shown in public. <a class="link-u" href={PQ_URL} target="_blank" rel="noopener">Read the timeline</a></p>
-        <p class="lede">Paste an address from any of the 50 largest coins to see whether its key is public and what to do. <span class="kc-lede-2">It is free, it runs in your browser, and we never see your address.</span></p>
+    <div class="kc-hero-in">
+      <div class="kc-head">
+        <a class="kc-pill" href={PQ_URL} target="_blank" rel="noopener"><b>2 December</b><span class="kc-pill-l">The US government urged an immediate move to post-quantum cryptography.</span><span class="kc-pill-s">US urges a post-quantum move.</span><span class="kc-pill-go">See the timeline</span></a>
+        <h1 class="kc-h1">Check if your wallet’s public key is exposed</h1>
+        <p class="kc-lede">Paste any address from the 50 largest coins. Get the answer in seconds, and what to do next.</p>
       </div>
 
-      <!-- News, added 8 December 2026: drop the "New" pill once it is no longer new. On short screens
-           site.css moves this line below the form, so the Check button stays on the first screen. -->
-      <p class="kc-news"><span class="kc-new">New</span> <a class="link-u" href="/canton-pq">Proof of concept: a Canton network that signs only with post-quantum keys</a></p>
+      <form class="kc" id="kc-form" novalidate autocomplete="off" data-share-url={shareUrl}>
+        <div class="kc-entry">
+          <div class="field" id="kc-field">
+            <div class="kc-row">
+              <label class="kc-sr" for="kc-input">Public address</label>
+              <input class="input" id="kc-input" aria-describedby="kc-err kc-link-note kc-hint kc-who" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Paste a public address: bc1q..., 0x..., T..., r..." />
+              <button class="btn btn-primary" type="submit" id="kc-go">Check address</button>
+            </div>
+            <p class="err" id="kc-err" role="alert"></p>
+            <p class="hint" id="kc-link-note" role="status" hidden></p>
+          </div>
+          <div class="kc-detect" id="kc-detect" hidden>
+            <p class="kc-line"><span class="micro">Recognized as</span> <span id="kc-label"></span></p>
+            <p class="kc-line kc-note" id="kc-note" hidden></p>
+            <div class="kc-alt" id="kc-alt" hidden></div>
+            <p class="kc-line kc-who" id="kc-who"></p>
+          </div>
+          <ul class="kc-ticks">
+            <li>Free</li>
+            <li>Runs in your browser</li>
+            <li>We never see your address</li>
+            <li><a href={REPO} rel="noopener">Open source</a></li>
+          </ul>
+          <p class="kc-hint" id="kc-hint">Public address only. No honest site asks for your recovery phrase or private key, and this one never will.</p>
+          <p class="kc-links"><a class="link-u" href="/demo">See an example result</a><button class="btn-link link-u" type="button" id="kc-manual-open" aria-expanded="false" aria-controls="kc-manual">Rather not look it up? Answer one question instead</button></p>
+        </div>
 
-      <form class="form-card kc" id="kc-form" novalidate autocomplete="off" data-share-url={shareUrl}>
-        <div class="field" id="kc-field">
-          <label class="lbl" for="kc-input">Public address</label>
-          <input class="input mono" id="kc-input" aria-describedby="kc-err kc-link-note kc-hint kc-who" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="bc1q..., 0x..., T..., r..., or any address you receive coins at" />
-          <p class="err" id="kc-err" role="alert"></p>
-          <p class="hint" id="kc-link-note" role="status" hidden></p>
-          <p class="hint" id="kc-hint">Only paste an address you receive coins at. No honest site asks for your recovery phrase or private key, and this one never will.</p>
-          <p class="hint"><a class="link-u" href="/demo">See an example result</a></p>
-        </div>
-        <div class="kc-detect" id="kc-detect" hidden>
-          <p class="kc-line"><span class="micro">Recognized as</span> <span id="kc-label"></span></p>
-          <p class="kc-line kc-note" id="kc-note" hidden></p>
-          <div class="kc-alt" id="kc-alt" hidden></div>
-          <p class="kc-line kc-who" id="kc-who"></p>
-        </div>
-        <div class="btns">
-          <button class="btn btn-primary" type="submit" id="kc-go">Check address</button>
-          <button class="btn btn-secondary" type="button" id="kc-manual-open" aria-expanded="false" aria-controls="kc-manual">Answer one question instead</button>
+        <div class="kc-load" id="kc-load" hidden tabindex="-1">
+          <p class="kc-load-addr micro" id="kc-load-addr"></p>
+          <p class="kc-load-h">Checking your address</p>
+          <div class="kc-bar" aria-hidden="true"><i id="kc-bar"></i></div>
+          <ol class="kc-steps" id="kc-steps"></ol>
+          <p class="hint">Your browser asks the explorers directly. Our servers never see this address.</p>
         </div>
 
         <div class="kc-result" id="kc-result" hidden tabindex="-1">
-          <div class="kc-res-head">
+          <div class="kc-res-top">
+            <button class="btn btn-secondary" type="button" id="kc-clear">Check another address</button>
             <p class="micro mono" id="kc-res-addr"></p>
-            <span class="flag" id="kc-flag"></span>
           </div>
-          <h2 class="h4" id="kc-title"></h2>
-          <div class="kc-body" id="kc-body"></div>
-          <h3 class="h6" id="kc-do-h">What to do</h3>
-          <ul class="bullets kc-do" id="kc-do"></ul>
-          <p class="kc-more" id="kc-more" hidden><a class="link-u" id="kc-more-a" href="/"></a></p>
-          <div class="kc-next" id="kc-next" hidden></div>
-          <div class="kc-next" id="kc-near-wrap" hidden><button type="button" class="btn btn-secondary" id="kc-near-id">It is a NEAR account ID, not a private key: look it up</button></div>
-          <p class="kc-src micro" id="kc-src"></p>
-          <div class="kc-cta" id="kc-cta">
-            <h3 class="h6 kc-cta-h">Responsible for large or shared holdings?</h3>
-            <p>Greywick Digital helps exchanges, funds and treasury teams plan their move to post-quantum signatures. The first 30-minute evaluation is free.</p>
-            <div class="kc-cta-btns">
-              <a class="btn btn-primary" href={BOOKING_URL} target="_blank" rel="noopener noreferrer">Book a free security evaluation</a>
-              <a class="btn btn-secondary" href={SERVICE_URL} target="_blank" rel="noopener">Our post-quantum migration service</a>
+          <div class="kc-res-grid">
+            <div class="kc-verdict">
+              <span class="flag" id="kc-flag"></span>
+              <h2 class="kc-res-title" id="kc-title"></h2>
+              <div class="kc-body" id="kc-body"></div>
+              <div class="kc-todo">
+                <h3 class="h6" id="kc-do-h">What to do</h3>
+                <ol class="kc-do" id="kc-do"></ol>
+              </div>
+              <p class="kc-more" id="kc-more" hidden><a class="link-u" id="kc-more-a" href="/"></a></p>
+              <div class="kc-next" id="kc-next" hidden></div>
+              <div class="kc-next" id="kc-near-wrap" hidden><button type="button" class="btn btn-secondary" id="kc-near-id">It is a NEAR account ID, not a private key: look it up</button></div>
+              <p class="kc-src micro" id="kc-src"></p>
+              <div class="kc-share">
+                <a class="btn btn-secondary" id="kc-share-x" href="#" target="_blank" rel="noopener noreferrer">Share on X</a>
+                <button class="btn btn-secondary" type="button" id="kc-copy">Copy link</button>
+                <button class="btn btn-secondary" type="button" id="kc-share-addr" aria-expanded="false" aria-controls="kc-share-addr-panel">Share with my address</button>
+              </div>
+              <div class="kc-share-addr" id="kc-share-addr-panel" hidden>
+                <p id="kc-share-addr-warn" tabindex="-1">Opening X sends your address to X, even if you do not post, and posting makes it public. Anyone can then link it to you, and scammers look for people with exposed keys. Our servers still never see it: in the link it sits after the #, which browsers do not send to this site.</p>
+                <a class="btn btn-secondary" id="kc-share-addr-x" href="#" target="_blank" rel="noopener noreferrer" aria-describedby="kc-share-addr-warn">Post on X with my address</a>
+              </div>
             </div>
-          </div>
-          <div class="kc-share">
-            <a class="btn btn-secondary" id="kc-share-x" href="#" target="_blank" rel="noopener noreferrer">Share on X</a>
-            <button class="btn btn-secondary" type="button" id="kc-copy">Copy link</button>
-            <button class="btn btn-secondary" type="button" id="kc-share-addr" aria-expanded="false" aria-controls="kc-share-addr-panel">Share with my address</button>
-            <button class="btn-link" type="button" id="kc-clear">Check another address</button>
-          </div>
-          <div class="kc-share-addr" id="kc-share-addr-panel" hidden>
-            <p id="kc-share-addr-warn" tabindex="-1">Opening X sends your address to X, even if you do not post, and posting makes it public. Anyone can then link it to you, and scammers look for people with exposed keys. Our servers still never see it: in the link it sits after the #, which browsers do not send to this site.</p>
-            <a class="btn btn-secondary" id="kc-share-addr-x" href="#" target="_blank" rel="noopener noreferrer" aria-describedby="kc-share-addr-warn">Post on X with my address</a>
+            <aside class="kc-res-side">
+              <div class="kc-cta" id="kc-cta">
+                <h3 class="kc-cta-h">Responsible for large or shared holdings?</h3>
+                <p>Greywick Digital helps exchanges, funds and treasury teams plan their move to post-quantum signatures. The first 30-minute evaluation is free.</p>
+                <a class="btn btn-primary" href={BOOKING_URL} target="_blank" rel="noopener noreferrer">Book a free security evaluation</a>
+                <a class="btn btn-secondary" href={SERVICE_URL} target="_blank" rel="noopener">Our post-quantum migration service</a>
+              </div>
+              <div class="kc-side-note">
+                <p>This check ran in your browser. Your address was never sent to our servers. <a class="link-u" href="#privacy" data-open>How it works</a></p>
+              </div>
+            </aside>
           </div>
         </div>
 
@@ -117,38 +137,60 @@ const LEDGER = 'https://www.ledger.com/quantum-resistance';
       </form>
       <!-- No action, no method: a checked address never becomes part of a URL. Only the opt-in
            share puts one in a link, after the #, so it never reaches our server logs or a referrer. -->
+
+      <div class="kc-coins">
+        <span class="micro">Works with</span>
+        {SHOWN.map((t) => (
+          <span class="kc-chip"><img src={`/assets/coins/${t}.svg`} alt="" width="18" height="18" />{t.toUpperCase()}</span>
+        ))}
+        <a class="link-u" href="#coverage" data-open>+{COINS.length - SHOWN.length} more</a>
+      </div>
     </div>
   </section>
 
-  <div class="divider" aria-hidden="true"><div class="endline"><span><i></i></span><span><i></i></span></div></div>
+  <section class="kc-sec" data-accent="white">
+    <div class="kc-wrap">
+      <p class="tag">What the check can tell you</p>
+      <h2 class="kc-h2">An attack starts from a public key.<br /><span>Here is whether yours is.</span></h2>
+      <div class="kc-cards">
+        <div class="kc-card"><span class="flag ok">Not exposed</span><p class="kc-card-t">Your key is still hidden.</p><p>The address has received but never sent, so the chain only shows a hash of its public key.</p></div>
+        <div class="kc-card"><span class="flag bad">Exposed</span><p class="kc-card-t">Your key is on the chain.</p><p>The address has sent at least once, and that put its public key on the chain for anyone to read.</p></div>
+        <div class="kc-card"><span class="flag info">Public by design</span><p class="kc-card-t">The key was never hidden.</p><p>Some address types show the key from the start, such as Solana addresses, which are the key itself.</p></div>
+      </div>
+    </div>
+  </section>
 
-  <section class="sec" id="why" data-accent="gold">
-    <div class="wrap">
-      <div class="head head--wide">
-        <p class="tag" data-rv>Why this matters now</p>
-        <div class="head-txt" data-rv>
-          <h2 class="h2">An attack on a key starts from the public key.</h2>
+  <section class="kc-sec">
+    <div class="kc-wrap">
+      <div class="kc-band">
+        <div class="kc-band-txt">
+          <p class="tag">For exchanges, funds and treasury teams</p>
+          <h2 class="kc-h2">Hold coins for others? The advice is to migrate within weeks.</h2>
+          <p>For anyone who holds coins for others, Justin Drake's advice is to stop exposing keys and migrate within 8 to 12 weeks. Greywick Digital helps exchanges, funds and treasury teams plan their move to post-quantum signatures.</p>
+        </div>
+        <div class="kc-band-act">
+          <a class="btn btn-primary" href={BOOKING_URL} target="_blank" rel="noopener noreferrer">Book a free 30-minute evaluation</a>
+          <a class="btn btn-secondary" href={SERVICE_URL} target="_blank" rel="noopener">See the migration service</a>
         </div>
       </div>
-      <div class="kc-prose" data-rv>
+    </div>
+  </section>
+
+  <section class="kc-sec" id="more" data-accent="gold">
+    <div class="kc-wrap kc-wrap--narrow">
+      <h2 class="kc-h2">Good to know</h2>
+      <div class="acc kc-acc">
+        <details id="why"><summary><h3 class="h6">Why this matters now</h3></summary><div class="kc-acc-in">
+<div class="kc-prose">
         <p>On 3 December 2026, Ethereum researcher Justin Drake <a class="link-u" href={DRAKE_1} target="_blank" rel="noopener noreferrer">wrote</a> that an improved classical attack had been found on elliptic curve discrete log, the math behind Bitcoin and Ethereum signatures. He named secp256k1, the curve both use, and said the pairing curves BN254 and BLS12-381 are even more exposed. For holdings under $10M he said no action is currently required. He is not affiliated with Greywick Digital and has not reviewed this page.</p>
         <p>Most addresses hide their public key behind a hash until they first send coins. Some show it from the start. An attacker can only start from a key that is public, so that is the line this page checks. About 6 million bitcoin, 30% of supply, already sat in outputs with a visible key in May 2026, by <a class="link-u" href={GLASSNODE} target="_blank" rel="noopener noreferrer">Glassnode's count</a>.</p>
         <p>Nothing has been shown in public. The attack is unpublished, and Drake calls his estimate of its cost a speculative best guess. On 5 December, <a class="link-u" href={LABS} target="_blank" rel="noopener noreferrer">Anthropic and OpenAI said</a> their researchers had found weaknesses in some of the cryptography that protects the internet, that these are not an immediate threat to the public, and that they are not publishing their methods. They named no curve.</p>
         <p>For anyone who holds coins for others, Drake's advice is different: stop exposing keys by using a fresh address for every spend, and migrate within weeks. He suggests 8 to 12. He gave no separate advice to individuals holding more than $10M. This page suggests the same plan to them, because he says the largest holdings are most at risk.</p>
         <p>The full timeline, from the US agencies' call on 2 December to the <a class="link-u" href={EF_BLOG} target="_blank" rel="noopener noreferrer">Ethereum Foundation's warning on 6 December</a>, is on <a class="link-u" href={PQ_URL} target="_blank" rel="noopener">our post-quantum migration page</a>.</p>
       </div>
-    </div>
-  </section>
-
-  <section class="sec" id="pools" data-accent="orange">
-    <div class="wrap">
-      <div class="head head--wide">
-        <p class="tag" data-rv>Privacy pools</p>
-        <div class="head-txt" data-rv>
-          <h2 class="h2">Used Tornado Cash? Plan a calm withdrawal.</h2>
-        </div>
-      </div>
-      <div class="kc-prose" data-rv>
+        </div></details>
+        <details id="pools"><summary><h3 class="h6">Used Tornado Cash? Plan a calm withdrawal</h3></summary><div class="kc-acc-in">
+<div class="kc-prose">
         <p>On 6 December the Ethereum Foundation <a class="link-u" href={EF_BLOG} target="_blank" rel="noopener noreferrer">warned</a> that the BN254 curve should be treated as insecure. Tornado Cash verifies its proofs on that curve and its classic pools cannot be upgraded, so a forged proof could drain a pool. Ethereum itself, and ETH or tokens in normal accounts, do not depend on BN254.</p>
         <blockquote>
           <p>&ldquo;Tornado Cash users are recommended to calmly withdraw their funds in the coming weeks ... Do not panic and do not rush: withdrawal is one transaction per deposit ... Never share your note ... Expect fake sites and fake recovery services.&rdquo;</p>
@@ -161,19 +203,32 @@ const LEDGER = 'https://www.ledger.com/quantum-resistance';
           <li>This page cannot see what you hold in a pool: your note, not your address, controls a deposit.</li>
         </ul>
       </div>
-    </div>
-  </section>
-
-  <section class="sec" id="coverage" data-accent="cyan">
-    <div class="wrap">
-      <div class="head head--wide">
-        <p class="tag" data-rv>What we check</p>
-        <div class="head-txt" data-rv>
-          <h2 class="h2">The 50 largest coins, one by one.</h2>
-          <p class="lede">Ranked by market capitalization on CoinMarketCap, {RANKED_ON}. A token lives on another chain, so check the address that holds it. The EVM check covers {EVM_CHAIN_NAMES.join(', ')}.</p>
-        </div>
+        </div></details>
+        <details id="privacy"><summary><h3 class="h6">Your privacy: we never see the address you check</h3></summary><div class="kc-acc-in">
+<div class="kc-prose">
+        <ul class="bullets kc-list">
+          <li>The check runs in your browser. Your address is never sent to our servers and never saved by us. Share on X posts which coin you checked and what the check found (or a general line), never the address. A rare result can still narrow down which address it is. The address goes into a link only if you choose Share with my address and then open X, which sends it to X. In that link it sits after the #, so our servers still never see it, though a browser that opens the link keeps it in its history. Like any website, our host logs your IP address when this page loads.</li>
+          <li>To look an address up, your browser asks public block explorers directly: one or two services, which the page names before you press the button. They, and the network company in front of each (often Cloudflare), see your IP address and the address, as they would if you visited them yourself, and may keep logs. publicnode.com is run by Allnodes. Typing or pasting sends nothing: only pressing the button does. Use a VPN or Tor if that matters to you.</li>
+          <li>This page counts visits with Vercel Web Analytics, which Vercel, our host, runs from this same site. It sets no cookies. For each visit it records the page you opened, with nothing after a # or ? in its link, so never a wallet address; the site you came from; your approximate location (down to the city); and your browser, operating system and device type. Vercel recognizes a returning visitor for up to 24 hours by a code made from the request, then drops it, and keeps no IP address with the counts. The page loads no advertising pixel and no other tracker. Its Content-Security-Policy header lets your browser connect only to this site and the explorers it names. You can read that header in your browser's developer tools.</li>
+          <li>Rather not ask any explorer, for example because you have never shared this address? For most coins, use <em>Answer one question instead</em>. The answer is worked out on this page. NEAR and Hedera keys can only be read with a lookup.</li>
+          <li>The <a href={REPO} rel="noopener">source code is public on GitHub</a>, so anyone can check what this page does with an address.</li>
+        </ul>
       </div>
-      <div class="tbl-wrap" data-rv>
+        </div></details>
+        <details id="safe"><summary><h3 class="h6">Stay safe: scammers move faster than attackers</h3></summary><div class="kc-acc-in">
+<div class="kc-prose">
+        <ul class="bullets kc-list">
+          <li>No real check, migration or support desk asks for your recovery phrase, private key or Tornado Cash note, or for you to connect and sign with your wallet. This page asks for none of them. Enter a Tornado Cash note only into an interface you trust, to withdraw, and nowhere else.</li>
+          <li>Letters about a &ldquo;quantum security update&rdquo; that send you to a QR code or ask for your recovery phrase are scams. <a class="link-u" href={LEDGER} target="_blank" rel="noopener noreferrer">Ledger has warned</a> about exactly these.</li>
+          <li>Ignore links in direct messages, replies and search ads. Type the address of any service yourself.</li>
+          <li>Coins on an exchange are under the exchange's keys. There is nothing for you to check by address: follow the exchange's own announcements.</li>
+          <li>If something has already gone wrong, SEAL 911, a volunteer security emergency team, is reached only through <a class="link-u" href="https://t.me/seal_911_bot" target="_blank" rel="noopener noreferrer">t.me/seal_911_bot</a>.</li>
+        </ul>
+      </div>
+        </div></details>
+        <details id="coverage"><summary><h3 class="h6">Which coins we check ({COINS.length})</h3></summary><div class="kc-acc-in">
+          <p class="kc-acc-p">Ranked by market capitalization on CoinMarketCap, {RANKED_ON}. A token lives on another chain, so check the address that holds it. The EVM check covers {EVM_CHAIN_NAMES.join(', ')}.</p>
+          <div class="tbl-wrap">
         <table class="tbl tbl--wide tbl--sticky">
           <thead><tr><th scope="col">Coin</th><th scope="col">Rank</th><th scope="col">Key</th><th scope="col">What the check does</th></tr></thead>
           <tbody>
@@ -183,57 +238,12 @@ const LEDGER = 'https://www.ledger.com/quantum-resistance';
           </tbody>
         </table>
       </div>
-    </div>
-  </section>
+        </div></details>
+      </div>
 
-  <section class="sec" id="privacy" data-accent="green">
-    <div class="wrap">
-      <div class="head head--wide">
-        <p class="tag" data-rv>Your privacy</p>
-        <div class="head-txt" data-rv>
-          <h2 class="h2">We never see the address you check.</h2>
-        </div>
-      </div>
-      <div class="kc-prose" data-rv>
-        <ul class="bullets kc-list">
-          <li>The check runs in your browser. Your address is never sent to our servers and never saved by us. Share on X posts which coin you checked and what the check found (or a general line), never the address. A rare result can still narrow down which address it is. The address goes into a link only if you choose Share with my address and then open X, which sends it to X. In that link it sits after the #, so our servers still never see it, though a browser that opens the link keeps it in its history. Like any website, our host logs your IP address when this page loads.</li>
-          <li>To look an address up, your browser asks public block explorers directly: one or two services, which the page names before you press the button. They, and the network company in front of each (often Cloudflare), see your IP address and the address, as they would if you visited them yourself, and may keep logs. publicnode.com is run by Allnodes. Typing or pasting sends nothing: only pressing the button does. Use a VPN or Tor if that matters to you.</li>
-          <li>This page counts visits with Vercel Web Analytics, which Vercel, our host, runs from this same site. It sets no cookies. For each visit it records the page you opened, with nothing after a # or ? in its link, so never a wallet address; the site you came from; your approximate location (down to the city); and your browser, operating system and device type. Vercel recognizes a returning visitor for up to 24 hours by a code made from the request, then drops it, and keeps no IP address with the counts. The page loads no advertising pixel and no other tracker. Its Content-Security-Policy header lets your browser connect only to this site and the explorers it names. You can read that header in your browser's developer tools.</li>
-          <li>Rather not ask any explorer, for example because you have never shared this address? For most coins, use <em>Answer one question instead</em>. The answer is worked out on this page. NEAR and Hedera keys can only be read with a lookup.</li>
-          <li>The <a href={REPO} rel="noopener">source code is public on GitHub</a>, so anyone can check what this page does with an address.</li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <section class="sec" id="safe" data-accent="pink">
-    <div class="wrap">
-      <div class="head head--wide">
-        <p class="tag" data-rv>Stay safe</p>
-        <div class="head-txt" data-rv>
-          <h2 class="h2">Scammers move faster than attackers.</h2>
-        </div>
-      </div>
-      <div class="kc-prose" data-rv>
-        <ul class="bullets kc-list">
-          <li>No real check, migration or support desk asks for your recovery phrase, private key or Tornado Cash note, or for you to connect and sign with your wallet. This page asks for none of them. Enter a Tornado Cash note only into an interface you trust, to withdraw, and nowhere else.</li>
-          <li>Letters about a &ldquo;quantum security update&rdquo; that send you to a QR code or ask for your recovery phrase are scams. <a class="link-u" href={LEDGER} target="_blank" rel="noopener noreferrer">Ledger has warned</a> about exactly these.</li>
-          <li>Ignore links in direct messages, replies and search ads. Type the address of any service yourself.</li>
-          <li>Coins on an exchange are under the exchange's keys. There is nothing for you to check by address: follow the exchange's own announcements.</li>
-          <li>If something has already gone wrong, SEAL 911, a volunteer security emergency team, is reached only through <a class="link-u" href="https://t.me/seal_911_bot" target="_blank" rel="noopener noreferrer">t.me/seal_911_bot</a>.</li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <section class="sec" id="faq" data-accent="violet">
-    <div class="wrap">
-      <div class="head head--wide">
-        <p class="tag" data-rv>Questions</p>
-        <div class="head-txt" data-rv><h2 class="h2">Before you move anything.</h2></div>
-      </div>
-      <div class="acc" data-rv>
-        <details name="faq" open>
+      <h2 class="kc-h2 kc-h2--q" id="faq">Questions</h2>
+      <div class="acc">
+        <details name="faq">
           <summary><h3 class="h6">Does an exposed key mean my coins are at risk today?</h3></summary>
           <p>Not on what is public. No attack has been published, and Drake calls his own numbers speculative: one scenario he floated would cut secp256k1 to about 85 bits of security, and a worse one is possible. He says the industry should conservatively assume that cracking a key has gone from physically impossible to extremely expensive, with the largest holdings most at risk. For holdings under $10M, his advice is that no action is currently required.</p>
         </details>
