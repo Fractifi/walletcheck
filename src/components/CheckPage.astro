@@ -9,8 +9,8 @@ import { COINS, RANKED_ON } from '../lib/coins';
 import { EVM_CHAIN_NAMES } from '../scripts/checks';
 
 // The wallet check. A visitor pastes a public address; their own browser asks a public block
-// explorer whether the key behind it has been revealed. Nothing reaches our servers, so there
-// is nothing to store. Built on 7 December 2026 after Justin Drake's posts of 3 and 6 December.
+// explorer whether the key behind it has been revealed. No address reaches our servers, so there
+// is none to store. Built on 7 December 2026 after Justin Drake's posts of 3 and 6 December.
 // Every outside request is in src/scripts/checks.ts; vercel.json's CSP names the same hosts and
 // nothing else (src/scripts/csp.test.ts keeps them in step). Quotes below were read from the X
 // API and the sources linked, 7 December 2026.
@@ -18,7 +18,7 @@ import { EVM_CHAIN_NAMES } from '../scripts/checks';
 const title = 'Wallet check: is your public key already on-chain? | Greywick Digital';
 const description = 'Paste a public address from any of the 50 largest coins and see if its public key is already on-chain. Runs in your browser. We never see your address.';
 // The card's text. scripts/check.mjs fails if it stops carrying the h1 below.
-const ogAlt = 'Is your public key already on-chain? A free address check by Greywick Digital for the 50 largest coins. It runs in your browser and stores nothing.';
+const ogAlt = 'Is your public key already on-chain? A free address check by Greywick Digital for the 50 largest coins. It runs in your browser and never stores your address.';
 // The result card's offer and the hero's timeline link. Plain links: nothing about the check goes with them.
 const BOOKING_URL = 'https://cal.com/greywick.digital/30min';
 const SERVICE_URL = 'https://greywick.digital/post-quantum';
@@ -191,7 +191,7 @@ const LEDGER = 'https://www.ledger.com/quantum-resistance';
         <ul class="bullets kc-list">
           <li>The check runs in your browser. Your address is never sent to our servers and never saved by us. Share on X posts which coin you checked and what the check found (or a general line), never the address. A rare result can still narrow down which address it is. The address goes into a link only if you choose Share with my address and then open X, which sends it to X. In that link it sits after the #, so our servers still never see it, though a browser that opens the link keeps it in its history. Like any website, our host logs your IP address when this page loads.</li>
           <li>To look an address up, your browser asks public block explorers directly: one or two services, which the page names before you press the button. They, and the network company in front of each (often Cloudflare), see your IP address and the address, as they would if you visited them yourself, and may keep logs. publicnode.com is run by Allnodes. Typing or pasting sends nothing: only pressing the button does. Use a VPN or Tor if that matters to you.</li>
-          <li>This page loads no analytics, no advertising pixel and no tracker, and sets no cookies. Its Content-Security-Policy header lets your browser connect only to the explorers it names. You can read that header in your browser's developer tools.</li>
+          <li>This page counts visits with Vercel Web Analytics, which Vercel, our host, runs from this same site. It sets no cookies. For each visit it records the page you opened, with nothing after a # or ? in its link, so never a wallet address; the site you came from; your approximate location (down to the city); and your browser, operating system and device type. Vercel tells visits apart with a code made from each request, drops it after 24 hours, and keeps no IP address with the counts. The page loads no advertising pixel and no other tracker. Its Content-Security-Policy header lets your browser connect only to this site and the explorers it names. You can read that header in your browser's developer tools.</li>
           <li>Rather not ask any explorer, for example because you have never shared this address? For most coins, use <em>Answer one question instead</em>. The answer is worked out on this page. NEAR and Hedera keys can only be read with a lookup.</li>
           <li>The <a href={REPO} rel="noopener">source code is public on GitHub</a>, so anyone can check what this page does with an address.</li>
         </ul>
@@ -256,7 +256,7 @@ const LEDGER = 'https://www.ledger.com/quantum-resistance';
         </details>
         <details name="faq">
           <summary><h3 class="h6">Who made this?</h3></summary>
-          <p>Greywick Digital builds tokenization engines on Canton Network. We made this check because people deserve a calm answer to whether they are affected, from a tool built to need as little trust as possible: it stores nothing, sends your address only to the explorers it names (and to X only if you choose Share with my address), and runs in your browser, from <a href={REPO} rel="noopener">source code anyone can read</a>.</p>
+          <p>Greywick Digital builds tokenization engines on Canton Network. We made this check because people deserve a calm answer to whether they are affected, from a tool built to need as little trust as possible: it never stores your address, sends it only to the explorers it names (and to X only if you choose Share with my address), and runs in your browser, from <a href={REPO} rel="noopener">source code anyone can read</a>.</p>
         </details>
       </div>
       <p class="tbl-note">Information only, not financial or legal advice. Quotes of Justin Drake and the Ethereum Foundation come from their own posts, linked where this page first cites them. Neither is affiliated with Greywick Digital or has reviewed this page. The check cannot see keys revealed by signatures someone else put on-chain (a permit, a multisig approval, a gasless order), in signed messages, through an extended public key shared with an app, or on chains it does not check.</p>

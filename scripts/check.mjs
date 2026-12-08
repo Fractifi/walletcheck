@@ -40,6 +40,8 @@ const pages = [["index.html", html], ...CARDS.map((c) => [`r/${c.slug}.html`, ex
 for (const [name, html] of pages) {
 for (const needle of ["googletagmanager", "google-analytics.com", "gtag(", "reb2b", "plausible.io", "posthog", "cdn.segment.com", "hotjar"])
   if (html.toLowerCase().includes(needle)) bad(`tracker string in ${name}: ${needle}`);
+// Vercel's stock component sends the whole URL, and a shared link carries the address after the #.
+if (html.includes("<vercel-analytics")) bad(`Vercel's stock analytics component in ${name}: it sends the # part; start analytics with src/scripts/analytics.ts`);
 for (const m of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
   const attrs = m[1];
   const src = /\ssrc="([^"]+)"/.exec(attrs)?.[1];

@@ -1,8 +1,7 @@
 ---
-// The one layout. Vercel Web Analytics is a first-party solution that works within CSP.
+// The one layout.
 import type { Card } from "../lib/cards";
 import { cardHash } from "../lib/card-hash";
-import Analytics from "@vercel/analytics/astro";
 interface Props {
   title: string;
   description: string;
@@ -61,7 +60,11 @@ const MARK = "M231.71 103A113 113 0 1 0 231.03 141A113 113 0 0 0 232.84 126H122.
     <link rel="stylesheet" href="/assets/greywick.css" />
     <link rel="stylesheet" href="/assets/site.css" />
     <script type="application/ld+json" is:inline set:html={jsonLd} />
-    <Analytics />
+    <script>
+      // Counts the view with no # or ? in its URL: see analytics.ts.
+      import { startAnalytics } from "../scripts/analytics";
+      startAnalytics();
+    </script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
