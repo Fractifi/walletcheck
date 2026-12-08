@@ -37,8 +37,9 @@ export type Secret = "seed" | "private-key" | "extended-key" | "hex64";
  * NEAR lookup after its private-key warning; it never sends anything by itself.
  */
 export function nearImplicit(raw: string): string | null {
-  // Quotes, brackets, a trailing full stop or zero-width characters around it: as detect reads an address.
-  const s = normalize(raw);
+  // Quotes, brackets, a trailing full stop or zero-width characters may wrap it. A payment link
+  // (bitcoin:...?amount=) or text after a ? never carries a NEAR ID, so that gets no offer.
+  const s = unwrap(raw);
   if (!/^[0-9a-f]{64}$/.test(s)) return null;
   const bytes = new Uint8Array(32);
   for (let i = 0; i < 32; i++) bytes[i] = parseInt(s.slice(2 * i, 2 * i + 2), 16);
@@ -73,10 +74,15 @@ const EXT_PRV_PREFIXES = ["xprv", "yprv", "zprv", "Yprv", "Zprv", "tprv", "uprv"
 const WIF_VERSIONS = [0x80, 0xb0, 0x9e];
 
 /** The address inside a paste: without invisible characters, quotes, trailing punctuation or payment-URI parts. */
-export function normalize(raw: string): string {
-  let s = stripTrailing(raw.replace(ZERO_WIDTH, "").trim());
+/** Pasted text with zero-width characters, trailing punctuation and one pair of quotes or brackets taken off. */
+export function unwrap(raw: string): string {
+  const s = stripTrailing(raw.replace(ZERO_WIDTH, "").trim());
   const close = WRAPPERS[s[0]];
-  if (close && s.length > 1 && s.endsWith(close)) s = stripTrailing(s.slice(1, -1).trim());
+  return close && s.length > 1 && s.endsWith(close) ? stripTrailing(s.slice(1, -1).trim()) : s;
+}
+
+export function normalize(raw: string): string {
+  let s = unwrap(raw);
   const scheme = SCHEME.exec(s);
   if (scheme) s = s.slice(scheme[0].length);
   s = s.split("?")[0];
