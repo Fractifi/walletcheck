@@ -250,6 +250,8 @@ test("NEAR implicit: the ID is its first key; once that key is removed, the page
   assert.deepEqual([rotated.sent, rotated.curve], [true, "ML-DSA-65"]);
   assert.match(rotated.notes[0], /implicit account: its ID is the Ed25519 public key it was created with/);
   assert.match(rotated.notes[1], /no longer controls the account.*keep the account open/);
+  // Ed25519 is not cleared: the 2 December NSA advisory lists EdDSA among what to inventory.
+  assert.doesNotMatch(rotated.notes.join(" "), /did not name/);
   const original = await run([FA(IMPLICIT_KEY), FA(PQ)]);
   assert.equal(original.curve, "Ed25519");
   assert.match(original.notes[0], /implicit account/);
@@ -266,6 +268,7 @@ test("NEAR implicit: no account yet means its key is public anyway", async () =>
   const o = await lookup(nearAcct(IMPLICIT, "implicit"));
   assert.equal(o.missing, true);
   assert.match(o.notes.join(" "), /A payment to it would create one controlled by the Ed25519 key the ID spells out/);
+  assert.doesNotMatch(o.notes.join(" "), /did not name/);
 });
 
 test("NEAR: a funded 0u account that is not set up yet has published no key", async () => {
