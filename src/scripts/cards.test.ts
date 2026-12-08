@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { verdictFor } from "./verdict.ts";
 import { modeFor, type Observation } from "./checks.ts";
 import type { Detected, ChainId } from "./detect.ts";
-import { CARDS, cardFor } from "../lib/cards.ts";
+import { CARDS, cardFor, PLAIN } from "../lib/cards.ts";
 
 const obs = (o: Partial<Observation>): Observation => ({ sent: null, notes: [], source: "test", ...o });
 const CHAINS: ChainId[] = ["btc", "ltc", "doge", "bch", "zec", "evm", "tron", "xrp", "sol", "xlm", "near", "sui", "ton", "ada", "hbar", "tao", "xmr", "canton", "avax-xp", "cro-pos"];
@@ -15,8 +15,8 @@ const CHAINS: ChainId[] = ["btc", "ltc", "doge", "bch", "zec", "evm", "tron", "x
 const SEGWIT = ["p2pkh", "p2sh", "p2wpkh", "p2wsh", "p2tr"];
 const KINDS: Partial<Record<ChainId, string[]>> = { btc: SEGWIT, ltc: [...SEGWIT, "mweb"], doge: ["p2pkh", "p2sh"], bch: ["p2pkh", "p2sh"], zec: ["p2pkh", "p2sh"] };
 const OBS = [undefined, obs({ sent: true }), obs({ sent: true, holds: false }), obs({ sent: false }), obs({ sent: false, unused: true }),
-  obs({ sent: true, curve: "secp256k1" }), obs({ sent: true, curve: "Ed25519" }), obs({ sent: false, curve: "Ed25519" })];
-const PLAIN = /^(Exposed|Key public|Not exposed|Public by design)/;
+  obs({ sent: true, curve: "secp256k1" }), obs({ sent: true, curve: "Ed25519" }), obs({ sent: false, curve: "Ed25519" }),
+  obs({ sent: true, curve: "ML-DSA-65" })];
 
 test("every result the page can share has a card, in the result card's color", () => {
   let seen = 0;
@@ -24,8 +24,9 @@ test("every result the page can share has a card, in the result card's color", (
   for (const chain of CHAINS) for (const kind of KINDS[chain] ?? ["account"]) for (const o of OBS) {
     const d: Detected = { chain, kind, label: chain, address: "x" };
     if (o && modeFor(d) !== "lookup") continue;
-    // Only the XRP Ledger and Hedera lookups report a curve (checks.ts).
-    if (o?.curve && chain !== "xrp" && chain !== "hbar") continue;
+    // Only the XRP Ledger, Hedera and NEAR lookups report a curve (checks.ts); only NEAR reports ML-DSA-65.
+    if (o?.curve && !["xrp", "hbar", "near"].includes(chain)) continue;
+    if (o?.curve === "ML-DSA-65" && chain !== "near") continue;
     const v = verdictFor(d, o);
     if (!PLAIN.test(v.flag)) continue;
     const c = cardFor(chain, v.flag);
@@ -59,7 +60,7 @@ test("each card has its image, 1200x630, and no card text is shaped like an addr
 });
 
 test("results with nothing plain to say have no card", () => {
-  for (const flag of ["Not sure yet", "Smart wallet", "Contract", "No key", "Not public", "Shielded", "One question"])
+  for (const flag of ["Not sure yet", "Smart wallet", "Contract", "No key", "No account", "Not public", "Shielded", "One question"])
     assert.equal(cardFor("evm", flag), undefined, flag);
   assert.equal(cardFor("sol", "Not exposed"), undefined);
 });

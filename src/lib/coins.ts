@@ -28,7 +28,7 @@ export const COINS: { rank: number; name: string; ticker: string; curve: string;
   { rank: 17, name: "Stellar", ticker: "XLM", curve: "Ed25519", check: "No lookup: the address is the public key" },
   { rank: 18, name: "Dai", ticker: "DAI", curve: "secp256k1", check: EVM_TOKEN("Ethereum") },
   { rank: 19, name: "Bitcoin Cash", ticker: "BCH", curve: "secp256k1", check: "Looked up: has the address, or the same key on Bitcoin, ever spent" },
-  { rank: 20, name: "NEAR Protocol", ticker: "NEAR", curve: "Ed25519 (secp256k1 possible)", check: "No lookup: account keys are public state" },
+  { rank: 20, name: "NEAR Protocol", ticker: "NEAR", curve: "Ed25519, secp256k1 or ML-DSA-65 (post-quantum)", check: "Looked up: which kinds of key can move the account's funds" },
   { rank: 21, name: "Tether Gold", ticker: "XAUt", curve: "secp256k1", check: EVM_TOKEN("Ethereum (also TRON)") },
   { rank: 22, name: "Canton", ticker: "CC", curve: "Ed25519 or P-256", check: "Explained: party keys are visible to synchronizer members, not the public" },
   { rank: 23, name: "Ripple USD", ticker: "RLUSD", curve: "secp256k1", check: "A token on the XRP Ledger and Ethereum. Paste the r or 0x address that holds it" },

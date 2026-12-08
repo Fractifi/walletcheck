@@ -1,6 +1,6 @@
 // Every block explorer the wallet check can contact, and how it reads each answer.
 // The rules come from the research on 7 December 2026 (each endpoint tested from a browser
-// origin, keyless). vercel.json's Content-Security-Policy lists exactly
+// origin, keyless; NEAR on 8 December 2026). vercel.json's Content-Security-Policy lists exactly
 // the hosts named here (src/scripts/csp.test.ts checks): add one in both places.
 import type { ChainId, Detected } from "./detect.ts";
 import { base58check, base58checkEncode, cashaddrDecode, segwitDecode, segwitEncode } from "./encoding.ts";
@@ -40,6 +40,8 @@ export interface Observation {
   apiWallet?: boolean;
   /** Another account's key controls this one (a Hyperliquid vault or sub-account). */
   controlled?: boolean;
+  /** No account has this ID (NEAR): a typo, or a name nobody has created. */
+  missing?: boolean;
 }
 
 export type Mode = "lookup" | "by-design" | "question" | "special";
@@ -50,7 +52,7 @@ export function modeFor(d: Detected): Mode {
   if (d.kind.startsWith("witness-v")) return "special";
   if (d.chain === "zec" && (d.kind === "sapling" || d.kind === "unified")) return "special";
   switch (d.chain) {
-    case "sol": case "xlm": case "tao": case "xmr": case "near":
+    case "sol": case "xlm": case "tao": case "xmr":
       return "by-design";
     case "sui": case "ada":
       return "question";
@@ -92,6 +94,7 @@ export function providersFor(d: Detected): string[] {
     case "xrp": return ["xrplcluster.com"];
     case "ton": return ["toncenter.com"];
     case "hbar": return ["mainnet-public.mirrornode.hedera.com"];
+    case "near": return ["rpc.mainnet.fastnear.com"];
     case "avax-xp": return ["data-api.avax.network"];
     case "cro-pos": return ["cronos-pos-rest.publicnode.com"];
     default: return [];
@@ -131,6 +134,8 @@ export async function lookup(d: Detected): Promise<Observation> {
         return await ton(d.address);
       case "hbar":
         return await hedera(d.address);
+      case "near":
+        return await near(d);
       case "avax-xp":
         return await avalancheXP(d.address);
       case "cro-pos":
@@ -347,7 +352,7 @@ async function evm(addr: string): Promise<Observation> {
     return { sent: null, retry: true, notes, source: seen(hosts) };
   }
   notes.push(
-    `No transaction from it on the ${ok.length} chains we checked (${ok.map((r) => r.c.name).join(", ")}), and no actions on Hyperliquid's exchange. A transaction on any other EVM chain (X Layer, ZKsync, Scroll, Mantle and others) reveals the same key: if you have used it there, treat it as exposed.`,
+    `No transaction from it on the ${ok.length} chains we checked (${ok.map((r) => r.c.name).join(", ")}), and no actions on Hyperliquid's exchange. A transaction on any other EVM chain (X Layer, ZKsync, Scroll, Mantle and others) reveals the same key, and so does signing with it on NEAR, from a NEAR account at this same 0x address or for NEAR Intents: if you have used it there, treat it as exposed.`,
   );
   return { sent: false, notes, source: seen(hosts) };
 }
@@ -475,6 +480,100 @@ async function hedera(a: string): Promise<Observation> {
   const kind = t === "ECDSA_SECP256K1" ? "a secp256k1 key, the curve the 3 December warning named" : t === "ED25519" ? "an Ed25519 key" : "a key list";
   const curve = t === "ECDSA_SECP256K1" ? "secp256k1" : t === "ED25519" ? "Ed25519" : undefined;
   return { sent: true, notes: [`Hedera stores every account's key in public state. This one uses ${kind}.`], source: seen(["mainnet-public.mirrornode.hedera.com"]), curve };
+}
+
+// ---------------------------------------------------------------- NEAR
+
+// A NEAR account is controlled by its full-access keys (Ed25519, secp256k1 or, since July 2026, the
+// post-quantum ML-DSA-65, NEP-645), or by its contract when it has none. Function-call keys can only
+// call one contract with no deposit: they cannot move funds or change keys.
+const NEAR_RPC = "https://rpc.mainnet.fastnear.com";
+const NEAR_HOST = new URL(NEAR_RPC).host;
+// The largest possible Ed25519 key (32 bytes of 0xff). Keys list Ed25519 first, then secp256k1, then
+// ML-DSA-65, so the page after this key holds every key of the other kinds.
+const AFTER_ED25519 = "ed25519:JEKNVnkbo3jma5nREBBJCDoXFVeKkD56V3xKrvRmWxFG";
+const NO_CODE = "11111111111111111111111111111111";
+const N_SECP = "This account has a full-access key (a key that can move its funds) on secp256k1, the curve the 3 December warning named.";
+const N_ED = "This account's full-access keys (the keys that can move its funds) are Ed25519.";
+const N_ALSO_PQ = "It also has a post-quantum ML-DSA-65 full-access key, but an Ed25519 key can still move its funds on its own.";
+const N_PQ = "This account's only full-access keys (the keys that can move its funds) are ML-DSA-65, a post-quantum scheme.";
+const N_CALLS = (c: string) => `It also has function-call keys on ${c}. A function-call key can only call the one contract named in it, with no deposit attached: it cannot send NEAR or change the account's keys.`;
+const N_UNKNOWN = "It has a key of a kind this page does not know yet, so we cannot tell which curve controls it.";
+const N_MANY = "It has more access keys than this page reads, so we cannot tell which curve controls it.";
+const N_CONTRACT = "Its contract code can move its funds, in the ways that code allows. A wallet built this way checks signatures inside its contract, on whatever scheme it chooses, so this page cannot tell which.";
+const N_LOCKED = "It has no full-access key and no contract, so no key can send its NEAR.";
+const N_UNINIT = "This 0u account has received funds but has not been set up yet. Its address holds only a hash of its keys, and they become public when it is set up.";
+const N_MISSING_NAMED = "Check the name against your wallet. A NEAR name exists only once it has been created, and this page looked on NEAR mainnet.";
+const N_MISSING_0S = "A 0s address belongs to a contract account, and none has been deployed at this one yet. Such an account starts with no key: its contract controls it.";
+
+const nearCurve = (pk: unknown) =>
+  typeof pk !== "string" ? null
+  : pk.startsWith("ed25519:") ? "Ed25519"
+  : pk.startsWith("secp256k1:") ? "secp256k1"
+  : pk.startsWith("ml-dsa-65-hash:") || pk.startsWith("ml-dsa-65:") ? "ML-DSA-65"
+  : null;
+const nearPower = (p: unknown) => {
+  if (p === "FullAccess") return "full";
+  if (!p || typeof p !== "object" || Object.keys(p).length !== 1) return null;
+  const k = Object.keys(p)[0];
+  return k === "GasKeyFullAccess" ? "full" : k === "FunctionCall" || k === "GasKeyFunctionCall" ? "call" : null;
+};
+
+/** One query: its result, or the error's cause name (an answer, such as UNKNOWN_ACCOUNT). */
+async function nearQuery(params: Record<string, unknown>): Promise<{ result?: Record<string, unknown>; cause?: string }> {
+  const r = (await postJson(NEAR_RPC, { jsonrpc: "2.0", id: 1, method: "query", params: { finality: "final", ...params } })) as
+    { result?: unknown; error?: { cause?: { name?: unknown } } };
+  if (r.error) {
+    if (typeof r.error.cause?.name === "string") return { cause: r.error.cause.name };
+    throw new LookupError(`${NEAR_HOST} gave an error`);
+  }
+  if (!r.result || typeof r.result !== "object" || "error" in r.result) throw new LookupError(`${NEAR_HOST} gave no answer`);
+  return { result: r.result as Record<string, unknown> };
+}
+
+async function near(d: Detected): Promise<Observation> {
+  const source = seen([NEAR_HOST]);
+  const list = (after?: string) => nearQuery({ request_type: "view_access_key_list", account_id: d.address, limit: 100, ...(after ? { after_key: after } : {}) });
+  const [acct, first] = await Promise.all([nearQuery({ request_type: "view_account", account_id: d.address }), list()]);
+  // Read the account first: some nodes list no keys for an account that does not exist.
+  if (acct.cause === "UNKNOWN_ACCOUNT")
+    return d.kind === "universal"
+      ? { sent: false, unused: true, notes: [], source }
+      : { sent: null, missing: true, notes: [d.kind === "deterministic" ? N_MISSING_0S : N_MISSING_NAMED], source };
+  const a = acct.result;
+  if (!a || typeof a.code_hash !== "string") throw new LookupError(`${NEAR_HOST} gave no account`);
+  if (a.state === "uninitialized") return { sent: false, notes: [N_UNINIT], source };
+  if (a.state !== undefined) throw new LookupError(`${NEAR_HOST} reported an account state we do not know`);
+  const keys: { public_key?: unknown; access_key?: { permission?: unknown } }[] = [];
+  const read = (page: { result?: Record<string, unknown>; cause?: string }) => {
+    const ks = page.result?.keys;
+    if (page.cause || !Array.isArray(ks)) throw new LookupError(`${NEAR_HOST} gave no key list`);
+    keys.push(...ks);
+    return typeof page.result?.last_key === "string" ? page.result.last_key : null;
+  };
+  const last = read(first);
+  // Over 100 keys: read the rest past every Ed25519 key, which is all a verdict still needs.
+  const edTail = !!last?.startsWith("ed25519:");
+  const moreTail = last ? read(await list(edTail ? AFTER_ED25519 : last)) !== null : false;
+  const full = new Set<string>(), calls = new Set<string>();
+  let unknown = false;
+  for (const k of keys) {
+    const curve = nearCurve(k.public_key), power = nearPower(k.access_key?.permission);
+    if (!curve || !power) unknown = true;
+    else (power === "full" ? full : calls).add(curve);
+  }
+  const ecCalls = ["secp256k1", "Ed25519"].filter((c) => calls.has(c));
+  const callNote = ecCalls.length ? [N_CALLS(ecCalls.join(" and "))] : [];
+  if (full.has("secp256k1")) return { sent: true, curve: "secp256k1", notes: [N_SECP], source };
+  if (unknown) return { sent: null, notes: [N_UNKNOWN], source };
+  if (moreTail) return { sent: null, notes: [N_MANY], source };
+  if (full.has("Ed25519")) return { sent: true, curve: "Ed25519", notes: [N_ED, ...(full.has("ML-DSA-65") ? [N_ALSO_PQ] : []), ...callNote], source };
+  if (edTail) return { sent: null, notes: [N_MANY], source };
+  const code = a.code_hash !== NO_CODE || "global_contract_hash" in a || "global_contract_account_id" in a || d.kind === "deterministic";
+  // A contract can act for the account on whatever signatures it checks, post-quantum keys or not.
+  if (code) return { sent: null, contract: { owners: [] }, notes: [...(full.has("ML-DSA-65") ? [N_PQ] : []), N_CONTRACT, ...callNote], source };
+  if (full.has("ML-DSA-65")) return { sent: true, curve: "ML-DSA-65", notes: [N_PQ, ...callNote], source };
+  return { sent: false, keyless: true, notes: [N_LOCKED, ...callNote], source };
 }
 
 // ---------------------------------------------------------------- Avalanche X/P, Cronos POS

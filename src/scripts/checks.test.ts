@@ -42,7 +42,9 @@ test("tokens received on Hyperliquid do not count as exposure", async () => {
   stub({ "*.publicnode.com": rpc("0x0"), "api.hyperliquid.xyz": core("user", 0) });
   assert.equal((await lookup(evm)).sent, false);
   stub({ "*.publicnode.com": rpc("0x0"), "api.hyperliquid.xyz": core("missing") });
-  assert.equal((await lookup(evm)).sent, false);
+  const o = await lookup(evm);
+  assert.equal(o.sent, false);
+  assert.match(o.notes.join(" "), /NEAR Intents/, "signing on NEAR with the same key reveals it too");
 });
 
 test("a source that did not answer turns 'not exposed' into 'not sure'", async () => {
@@ -194,4 +196,112 @@ test("an API wallet with a chain that did not answer is not settled, and its mai
   assert.equal(a.retry, true);
   assert.match(a.notes.join(" "), /Arbitrum One did not answer/);
   assert.deepEqual(a.next, [master.toLowerCase()]);
+});
+
+// ---------------------------------------------------------------- NEAR
+
+const NO_CODE = "11111111111111111111111111111111";
+const ED = (n = 1) => `ed25519:${"A".repeat(42)}${n}`;
+const SECP = "secp256k1:" + "B".repeat(87);
+const PQ = "ml-dsa-65-hash:" + "C".repeat(44);
+const FA = (pk: string) => ({ public_key: pk, access_key: { nonce: 1, permission: "FullAccess" } });
+const FC = (pk: string) => ({ public_key: pk, access_key: { nonce: 1, permission: { FunctionCall: { allowance: null, receiver_id: "x.near", method_names: [] } } } });
+const nearAcct = (id = "alice.near", kind = "named"): Detected => ({ chain: "near", kind, label: "NEAR", address: id });
+const missing = { error: { name: "HANDLER_ERROR", cause: { name: "UNKNOWN_ACCOUNT", info: {} }, code: -32000 } };
+/** The NEAR RPC: the account, and key pages keyed on after_key ("" for the first). */
+const nearRpc = (account: unknown, pages: Record<string, unknown>, calls: any[] = []): Handler => (_u, b) => {
+  calls.push(b);
+  if (b.params.request_type === "view_account") return json(account);
+  const page = pages[b.params.after_key ?? ""];
+  return json(page ?? { result: { keys: [] } });
+};
+const acct = (extra: Record<string, unknown> = {}) => ({ result: { amount: "1", code_hash: NO_CODE, ...extra } });
+const keys = (ks: unknown[], last_key?: string) => ({ result: { keys: ks, ...(last_key ? { last_key } : {}) } });
+
+test("NEAR: a missing named account is 'no account', even when the key list is empty", async () => {
+  for (const list of [keys([]), missing]) {
+    stub({ "rpc.mainnet.fastnear.com": nearRpc(missing, { "": list }) });
+    const o = await lookup(nearAcct());
+    assert.deepEqual([o.missing, o.sent, o.keyless], [true, null, undefined]);
+  }
+  stub({ "rpc.mainnet.fastnear.com": nearRpc(missing, { "": keys([]) }) });
+  const u = await lookup(nearAcct("0u" + "a".repeat(51) + "g", "universal"));
+  assert.deepEqual([u.sent, u.unused, u.missing], [false, true, undefined]);
+});
+
+test("NEAR: a funded 0u account that is not set up yet has published no key", async () => {
+  for (const list of [keys([]), { error: { cause: { name: "UNINITIALIZED_ACCOUNT" } } }]) {
+    stub({ "rpc.mainnet.fastnear.com": nearRpc(acct({ state: "uninitialized", bootstrap_nonce: 0 }), { "": list }) });
+    const o = await lookup(nearAcct("0u" + "a".repeat(51) + "g", "universal"));
+    assert.deepEqual([o.sent, o.keyless, o.contract], [false, undefined, undefined]);
+  }
+});
+
+test("NEAR: only full-access keys decide, and a gas full-access key is one", async () => {
+  const run = async (ks: unknown[]) => {
+    stub({ "rpc.mainnet.fastnear.com": nearRpc(acct(), { "": keys(ks) }) });
+    return lookup(nearAcct());
+  };
+  assert.equal((await run([FA(ED()), FA(SECP)])).curve, "secp256k1");
+  assert.equal((await run([FC(ED()), { public_key: SECP, access_key: { permission: { GasKeyFullAccess: { balance: "1", num_nonces: 1 } } } }])).curve, "secp256k1");
+  const edOnly = await run([FA(ED()), FC(SECP)]);
+  assert.deepEqual([edOnly.sent, edOnly.curve], [true, "Ed25519"]);
+  assert.match(edOnly.notes.join(" "), /function-call keys on secp256k1/);
+  assert.deepEqual([(await run([FA(PQ)])).curve, (await run([FA(PQ)])).sent], ["ML-DSA-65", true]);
+  const mixed = await run([FA(ED()), FA(PQ)]);
+  assert.equal(mixed.curve, "Ed25519");
+  assert.match(mixed.notes.join(" "), /ML-DSA-65 full-access key, but an Ed25519 key can still move its funds/);
+});
+
+test("NEAR: a key or permission of a kind we do not know is 'not sure', unless a secp256k1 key already decides", async () => {
+  const run = async (ks: unknown[]) => {
+    stub({ "rpc.mainnet.fastnear.com": nearRpc(acct(), { "": keys(ks) }) });
+    return lookup(nearAcct());
+  };
+  assert.equal((await run([FA(ED()), FA("falcon-512:xyz")])).sent, null);
+  assert.equal((await run([{ public_key: ED(), access_key: { permission: { NewKind: {} } } }])).sent, null);
+  assert.equal((await run([FA(SECP), FA("falcon-512:xyz")])).curve, "secp256k1");
+});
+
+test("NEAR: no full-access key is a contract when code is deployed, and locked when not", async () => {
+  const run = async (a: unknown, ks: unknown[], d = nearAcct()) => {
+    stub({ "rpc.mainnet.fastnear.com": nearRpc(a, { "": keys(ks) }) });
+    return lookup(d);
+  };
+  assert.deepEqual((await run(acct({ code_hash: "DL2f5xmZ44cQRP6vBMt94rvseH5d5KKnAGis2WkTAsh1" }), [])).contract, { owners: [] });
+  assert.deepEqual((await run(acct({ global_contract_hash: "2zodJZK2e4nnv5AqwCRnenNSmkikXhEd7PPY6BmfTmW4" }), [])).contract, { owners: [] });
+  assert.deepEqual((await run(acct(), [], nearAcct("0s" + "ab".repeat(20), "deterministic"))).contract, { owners: [] });
+  const locked = await run(acct(), [FC(ED())]);
+  assert.deepEqual([locked.keyless, locked.sent], [true, false]);
+  // Post-quantum keys plus contract code: the contract can act on whatever it checks.
+  const pqCode = await run(acct({ code_hash: "DL2f5xmZ44cQRP6vBMt94rvseH5d5KKnAGis2WkTAsh1" }), [FA(PQ)]);
+  assert.deepEqual([pqCode.contract, pqCode.curve], [{ owners: [] }, undefined]);
+});
+
+test("NEAR: more than 100 keys reads on past every Ed25519 key, and anything still unread is 'not sure'", async () => {
+  const many = Array.from({ length: 100 }, (_, i) => FC(ED(i)));
+  const calls: any[] = [];
+  const run = async (pages: Record<string, unknown>) => {
+    calls.length = 0;
+    stub({ "rpc.mainnet.fastnear.com": nearRpc(acct(), pages, calls) });
+    return lookup(nearAcct());
+  };
+  const AFTER = "ed25519:JEKNVnkbo3jma5nREBBJCDoXFVeKkD56V3xKrvRmWxFG";
+  assert.equal((await run({ "": keys(many, ED(99)), [AFTER]: keys([]) })).sent, null);
+  const third = calls.find((c) => c.params.after_key);
+  assert.deepEqual([third.method, third.params.finality, third.params.limit, third.params.after_key], ["query", "final", 100, AFTER]);
+  assert.equal((await run({ "": keys(many, ED(99)), [AFTER]: keys([FA(SECP)]) })).curve, "secp256k1");
+  assert.equal((await run({ "": keys([...many.slice(1), FA(ED())], ED(99)), [AFTER]: keys([]) })).curve, "Ed25519");
+  // Page 1 ends past the Ed25519 keys and page 2 is cut short too: keys are still unread.
+  const SECP2 = "secp256k1:" + "D".repeat(87);
+  assert.equal((await run({ "": keys([FC(SECP)], SECP), [SECP]: keys([FA(PQ)], SECP2) })).sent, null);
+});
+
+test("NEAR: a throttled or unreadable answer is 'not sure', never a verdict", async () => {
+  stub({ "rpc.mainnet.fastnear.com": (_u, b) => (b.params.request_type === "view_account" ? json(acct()) : json({}, 429)) });
+  assert.equal((await lookup(nearAcct())).retry, true);
+  stub({ "rpc.mainnet.fastnear.com": nearRpc({ error: { message: "x" } }, { "": keys([FA(ED())]) }) });
+  assert.equal((await lookup(nearAcct())).retry, true);
+  stub({ "rpc.mainnet.fastnear.com": nearRpc(acct({ state: "frozen" }), { "": keys([FA(ED())]) }) });
+  assert.equal((await lookup(nearAcct())).retry, true);
 });

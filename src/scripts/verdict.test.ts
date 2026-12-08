@@ -2,7 +2,7 @@
 // The words a visitor reads for the cases where a wrong tone or a missing caveat misleads.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { verdictFor } from "./verdict.ts";
+import { verdictFor, secretVerdict } from "./verdict.ts";
 import type { Detected } from "./detect.ts";
 import type { Observation } from "./checks.ts";
 
@@ -150,4 +150,41 @@ test("one label per color: a by-design key on the named curve reads 'Exposed by 
   const t = verdictFor(taproot, undefined), s = verdictFor(sol, undefined);
   assert.deepEqual([t.tone, t.flag], ["bad", "Exposed by design"]);
   assert.deepEqual([s.tone, s.flag], ["info", "Public by design"]);
+});
+
+const nearD: Detected = { chain: "near", kind: "named", label: "NEAR", address: "alice.near" };
+
+test("NEAR: a secp256k1 full-access key is exposed by design, Ed25519 public by design, ML-DSA-65 post-quantum", () => {
+  const secp = verdictFor(nearD, obs({ sent: true, curve: "secp256k1" }));
+  assert.deepEqual([secp.tone, secp.flag], ["bad", "Exposed by design"]);
+  assert.match(secp.actions.join(" "), /delete the old one/);
+  const ed = verdictFor(nearD, obs({ sent: true, curve: "Ed25519" }));
+  assert.deepEqual([ed.tone, ed.flag], ["info", "Public by design"]);
+  assert.match(ed.body.join(" "), /Ed25519 was not named/);
+  assert.match(ed.actions.join(" "), /post-quantum ML-DSA-65/);
+  const pq = verdictFor(nearD, obs({ sent: true, curve: "ML-DSA-65" }));
+  assert.deepEqual([pq.tone, pq.flag], ["ok", "Post-quantum"]);
+  assert.doesNotMatch(pq.body.join(" "), /was not named/);
+  assert.match(pq.body.join(" "), /NEAR Intents/);
+});
+
+test("NEAR: an answer without a lookup keeps the keys-in-state card, hedged", () => {
+  for (const a of ["yes", "no", "unsure"] as const) {
+    const v = verdictFor(nearD, undefined, a);
+    assert.equal(v.flag, "Public by design", a);
+    assert.notEqual(v.tone, "ok", a);
+    assert.match(v.title, /usually public/, a);
+  }
+});
+
+test("NEAR: no account, and no full-access key, say so plainly", () => {
+  const m = verdictFor(nearD, obs({ missing: true, notes: ["Check the name."] }));
+  assert.deepEqual([m.flag, m.ask], ["No account", undefined]);
+  assert.equal(verdictFor(nearD, obs({ sent: false, keyless: true })).title, "Nobody holds a full-access key for this account.");
+});
+
+test("a 64-hex string: the NEAR line says the ID is the starting key, and that other keys may control it now", () => {
+  const v = secretVerdict("hex64");
+  assert.match(v.body.join(" "), /Ed25519 public key the account started with/);
+  assert.doesNotMatch(v.body.join(" "), /nothing to check/);
 });

@@ -3,7 +3,7 @@
 // /r/<slug>, the image /assets/cards/<slug>.png (render: node scripts/cards.mjs).
 import type { ChainId } from "../scripts/detect.ts";
 
-export type Status = "exposed" | "key-public" | "hidden" | "exposed-by-design" | "public-by-design";
+export type Status = "exposed" | "key-public" | "hidden" | "exposed-by-design" | "public-by-design" | "post-quantum";
 
 /** The name a person would say: "my Ethereum wallet", not "my Ethereum and EVM chains wallet". */
 const COIN: Record<ChainId, string> = {
@@ -22,7 +22,8 @@ const REACH: Partial<Record<ChainId, Status[]>> = {
   xrp: ["exposed", "key-public", "hidden"],
   ton: ["key-public", "hidden"],
   hbar: ["exposed-by-design", "public-by-design", "hidden"],
-  sol: ["public-by-design"], xlm: ["public-by-design"], near: ["public-by-design"], tao: ["public-by-design"], xmr: ["public-by-design"],
+  near: ["exposed-by-design", "public-by-design", "hidden", "post-quantum"],
+  sol: ["public-by-design"], xlm: ["public-by-design"], tao: ["public-by-design"], xmr: ["public-by-design"],
 };
 
 export interface Card {
@@ -62,6 +63,10 @@ const WHAT: Record<Status, Pick<Card, "flag" | "tone" | "what" | "sub">> = {
     flag: "Public by design", tone: "info", what: "public key shown by design",
     sub: "On a curve the 3 December warning did not name.",
   },
+  "post-quantum": {
+    flag: "Post-quantum", tone: "ok", what: "post-quantum keys only",
+    sub: "ML-DSA-65, a lattice scheme: the 3 December warning does not apply to it.",
+  },
 };
 
 function card(chain: ChainId, status: Status): Card {
@@ -71,6 +76,9 @@ function card(chain: ChainId, status: Status): Card {
   const why = status === "exposed" ? ", like most wallets that have ever sent a payment" : "";
   return { slug: `${chain}-${status}`, coin, status, who, ...w, post: `${who} ${w.what}${why}. Check yours, free and in your browser:` };
 }
+
+/** A result that says something plain about the key: the only kind a share may carry. */
+export const PLAIN = /^(Exposed|Key public|Not exposed|Public by design|Post-quantum$)/;
 
 /** The chains a share can produce a link for: a link to any other kind is not one of ours. */
 export const CARD_CHAINS = new Set(Object.keys(REACH) as ChainId[]);
@@ -87,6 +95,7 @@ export function cardFor(chain: ChainId, flag: string): Card | undefined {
     : flag.startsWith("Exposed") ? "exposed"
     : flag.startsWith("Key public") ? "key-public"
     : flag === "Not exposed" ? "hidden"
+    : flag === "Post-quantum" ? "post-quantum"
     : undefined;
   return status && BY_SLUG.get(`${chain}-${status}`);
 }

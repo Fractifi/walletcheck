@@ -257,3 +257,37 @@ test("a NEAR account ID is at most 64 characters", async () => {
   const long = await detect("a".repeat(60) + ".near");
   assert.ok(!long.ok || long.found.chain !== "near");
 });
+
+const b58 = (bytes: number[]) => {
+  const A = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let n = bytes.reduce((acc, b) => acc * 256n + BigInt(b), 0n), out = "";
+  while (n > 0n) { out = A[Number(n % 58n)] + out; n /= 58n; }
+  return "1".repeat(bytes.findIndex((b) => b !== 0) === -1 ? bytes.length : bytes.findIndex((b) => b !== 0)) + out;
+};
+
+test("NEAR names follow nearcore: a - or _ only joins two letters or digits", async () => {
+  for (const bad of ["-a.near", "a-.near", "a--b.near", "a_-b.near", "_.near"]) {
+    const d = await detect(bad);
+    assert.ok(!d.ok || d.found.chain !== "near", bad);
+  }
+  for (const ok of ["a_b-c.near", "app.alice.near", "alice.tg"]) assert.equal((await found(ok)).chain, "near", ok);
+});
+
+test("NEAR 0s and 0u account IDs are recognized, and warn that they carry no checksum", async () => {
+  const s = await found("0s" + "ab".repeat(20));
+  assert.deepEqual([s.chain, s.kind], ["near", "deterministic"]);
+  assert.match(s.note ?? "", /no checksum/);
+  const U = "0uvjkhh8nsdtth98wq1k8hka97gw9e0yvga4a4th3vj0jqwa91y4yg";
+  assert.deepEqual([(await found(U)).chain, (await found(U)).kind], ["near", "universal"]);
+  for (const bad of [U.slice(0, -1) + "u", U.slice(0, 10) + "i" + U.slice(11)]) {
+    const d = await detect(bad);
+    assert.ok(!d.ok || d.found.chain !== "near", bad);
+  }
+});
+
+test("an ML-DSA-65 secret key in NEAR's format is refused; its public key is not a secret", async () => {
+  const bytes = (n: number) => Array.from({ length: n }, (_, i) => (i * 7 + 1) % 256);
+  for (const n of [32, 4032]) assert.deepEqual(await detect("ml-dsa-65:" + b58(bytes(n))), { ok: false, secret: "private-key" }, String(n));
+  const pub = await detect("ml-dsa-65:" + b58(bytes(1952)));
+  assert.ok(!("secret" in pub), "a 1952-byte public key");
+});

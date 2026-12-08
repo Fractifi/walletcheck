@@ -2,7 +2,7 @@
 // explorer answers are data, never markup.
 import { detect, type Detected, type ChainId } from "./detect.ts";
 import { lookup, providersFor, modeFor, CHAIN_NAMES, type Observation } from "./checks.ts";
-import { cardFor, CARD_CHAINS, type Card } from "../lib/cards.ts";
+import { cardFor, CARD_CHAINS, PLAIN, type Card } from "../lib/cards.ts";
 import { verdictFor, secretVerdict, shareAddrText, SHARE_TEXT, STAKE_QUESTION, type Verdict, type Answer } from "./verdict.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
@@ -358,7 +358,7 @@ function init() {
     // Opt-in only, the address after the #, never in the path. Only for the visitor's own address
     // on a card that says something plain; never for a shape a private key shares (0x + 64 hex);
     // never for a chain picked under "Also valid on", which the link cannot carry.
-    const plain = focus && /^(Exposed|Key public|Not exposed|Public by design)/.test(v.flag);
+    const plain = focus && PLAIN.test(v.flag);
     const withAddr = address && own && plain && !HEX64.test(own) && (!chosen || chosen === current?.chain) ? own : "";
     if (shareAddr) shareAddr.hidden = !withAddr;
     if (shareAddrPanel) shareAddrPanel.hidden = true;
